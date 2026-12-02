@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,12 +16,25 @@ interface DeleteSessionDialogProps {
   session: Session | null;
   isDeleting: boolean;
   onCancel: () => void;
+  /** Exclui a sessão; o chamador fecha o diálogo (onCancel/session=null) só após o sucesso. */
   onConfirm: () => void;
 }
 
 export function DeleteSessionDialog({ session, isDeleting, onCancel, onConfirm }: DeleteSessionDialogProps) {
+  // Durante a exclusão o diálogo não fecha (Esc, clique fora ou Cancelar):
+  // o resultado e eventuais erros precisam continuar visíveis.
+  const handleOpenChange = (open: boolean) => {
+    if (!open && !isDeleting) onCancel();
+  };
+  // AlertDialogAction é um Close do Radix: sem preventDefault ele fecharia o
+  // diálogo no clique, antes de a exclusão terminar.
+  const handleConfirm = (event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    if (!isDeleting) onConfirm();
+  };
+
   return (
-    <AlertDialog open={!!session} onOpenChange={(open) => !open && onCancel()}>
+    <AlertDialog open={!!session} onOpenChange={handleOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Excluir sessão?</AlertDialogTitle>
@@ -37,9 +51,9 @@ export function DeleteSessionDialog({ session, isDeleting, onCancel, onConfirm }
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogCancel disabled={isDeleting}>Cancelar</AlertDialogCancel>
           <AlertDialogAction
-            onClick={onConfirm}
+            onClick={handleConfirm}
             disabled={isDeleting}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >

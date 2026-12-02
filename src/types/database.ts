@@ -68,6 +68,8 @@ export interface StockMovement {
   session_id: string | null;
   details: string | null;
   created_at: string;
+  /** Movimentação de sessão excluída (consumo original ou estorno): não conta nos relatórios. */
+  session_deleted?: boolean;
 }
 
 export const SESSION_TYPES = [

@@ -314,7 +314,9 @@ export function sessionToFormState(session: Session) {
     contentData: {
       has_photo: session.has_photo,
       has_audio: session.has_audio,
-      observation: transmission.observation,
+      // Sem transmissão válida (ex.: tipo que não a permite), o prefixo é
+      // texto da observação: removê-lo faria o salvamento apagá-lo.
+      observation: hasTransmission ? transmission.observation : session.observation || "",
     } satisfies SessionContentData,
     participants: session.participants,
   };
@@ -358,6 +360,8 @@ export function getSessionEditRequirementChecks(
 export function getSessionEditEligibilityChecks(data: SessionBasicData, original: Session) {
   const roles = getEffectiveRoles(data);
   const originalTransmission = parseTransmissionObservation(original.observation || "");
+  const originalHasTransmission = originalTransmission.segundoDirigente !== null
+    && allowsTransmission(original.type);
 
   return getSessionRoleEligibilityChecks({
     type: data.type,
@@ -369,9 +373,10 @@ export function getSessionEditEligibilityChecks(data: SessionBasicData, original
     mestreAssistente: roles.mestreAssistente,
   }, {
     type: original.type,
-    isTransmissaoAssistencia: originalTransmission.segundoDirigente !== null,
+    // Mesmo critério de sessionToFormState: o prefixo só é transmissão nos tipos que a permitem.
+    isTransmissaoAssistencia: originalHasTransmission,
     dirigente: original.dirigente,
-    segundoDirigente: originalTransmission.segundoDirigente || "",
+    segundoDirigente: originalHasTransmission ? originalTransmission.segundoDirigente : "",
     explanador: original.explanador,
     leitor: original.leitor,
     mestreAssistente: original.mestre_assistente,

@@ -46,4 +46,28 @@ const unitedEvolution = getStockEvolution(unitedMovements, 2025, 99, new Map(), 
 assert.deepEqual(unitedEvolution.map(({ entrada, consumo, saldo }) => ({ entrada, consumo, saldo })), [
   { entrada: 0, consumo: 2, saldo: 8 },
 ]);
+
+// Sessão de 01/01 grava consumo à meia-noite UTC: deve contar em janeiro do
+// próprio ano, não em dezembro do anterior (Fortaleza é UTC-3).
+const newYearMovements = [
+  movement("2025-12-01T12:00:00Z", "Entrada", 10),
+  movement("2026-01-01T00:00:00Z", "Consumo", 2, "ny"),
+];
+assert.deepEqual(getMovementsByType(newYearMovements, 2025, new Map()), [
+  { type: "Entrada", quantidade: 1, litros: 10 },
+]);
+assert.deepEqual(getMovementsByType(newYearMovements, 2026, new Map([["ny", 2]])), [
+  { type: "Consumo", quantidade: 1, litros: 2 },
+]);
+assert.deepEqual(getStockEvolution(newYearMovements, 2026, 8, new Map([["ny", 2]]), 2027)
+  .map(({ month, consumo, saldo }) => ({ month, consumo, saldo })), [{ month: "jan", consumo: 2, saldo: 8 }]);
+
+// Sessão excluída: consumo original e estorno não entram nos relatórios.
+const deletedMovements = [
+  movement("2025-12-01T12:00:00Z", "Entrada", 10),
+  { ...movement("2026-02-10T00:00:00Z", "Consumo", 3), session_deleted: true },
+  { ...movement("2026-03-05T15:00:00Z", "Ajuste", -3), session_deleted: true },
+];
+assert.deepEqual(getMovementsByType(deletedMovements, 2026, new Map()), []);
+assert.deepEqual(getStockEvolution(deletedMovements, 2026, 10, new Map(), 2027), []);
 console.log("Relatórios de movimentação e evolução de estoque: OK");

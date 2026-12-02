@@ -56,6 +56,29 @@ test('sinaliza sessão duplicada no mesmo arquivo', () => {
   assert.ok(second.errors.some((error) => /duplicada.*linha 2/i.test(error)), second.errors.join('; '));
 });
 
+test('duplicidade usa a identificação normalizada pelo banco (título, acentos e espaços Unicode)', () => {
+  const small = { ...row, consumo_total: '1', fontes_vegetal: `${lot.id}:1` };
+  for (const dirigente of ['Mestre Joao', 'M.\u202FJOÃO', 'm.\u00A0\u2003joão', 'M. Jo\u0061\u0303o']) {
+    const [first, second] = validateSessionCsvRows([
+      { values: small, rowNumber: 2 },
+      { values: { ...small, dirigente }, rowNumber: 3 },
+    ], members, [lot]);
+    assert.equal(first.isValid, true);
+    assert.equal(second.isValid, false, `${JSON.stringify(dirigente)} deveria ser duplicada`);
+    assert.ok(second.errors.some((error) => /duplicada.*linha 2/i.test(error)), second.errors.join('; '));
+  }
+});
+
+test('nomes de membros diferentes não são duplicidade', () => {
+  const small = { ...row, consumo_total: '1', fontes_vegetal: `${lot.id}:1` };
+  const [first, second] = validateSessionCsvRows([
+    { values: small, rowNumber: 2 },
+    { values: { ...small, dirigente: 'M. Maria', mestre_assistente: 'M. João' }, rowNumber: 3 },
+  ], members, [lot]);
+  assert.equal(first.isValid, true);
+  assert.equal(second.isValid, true, second.errors.join('; '));
+});
+
 test('observação com prefixo de transmissão sem transmissão é rejeitada', () => {
   const result = validateSessionCsvRow(
     { ...row, observacao: '[Transmissão da Assistência - 2º Dirigente: Maria]' }, members, [lot],

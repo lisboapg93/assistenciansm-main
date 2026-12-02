@@ -9,7 +9,7 @@ const { outputFiles } = buildSync({
 });
 const module = { exports: {} };
 new Function("module", "exports", outputFiles[0].text)(module, module.exports);
-const { getConsumptionValidationError } = module.exports;
+const { getConsumptionAvailability, getConsumptionValidationError } = module.exports;
 const source = { vegetal_id: "a", vegetal_name: "A", amount_available: 2 };
 const valid = { sources: [source], isUnited: false, totalConsumed: 1, totalAvailable: 2, hasSourceQuantityMismatch: false };
 assert.equal(getConsumptionValidationError(valid, "submit"), null);
@@ -17,12 +17,29 @@ assert.equal(getConsumptionValidationError({ ...valid, sources: [] }, "submit"),
 assert.equal(getConsumptionValidationError({ ...valid, sources: [source, source] }, "step"), "Sem união, selecione apenas um lote.");
 assert.match(getConsumptionValidationError({ ...valid, totalConsumed: 2.01 }, "submit"), /maior/);
 assert.match(getConsumptionValidationError({ ...valid, totalConsumed: 0 }, "step"), /positivo/);
-assert.match(getConsumptionValidationError({ ...valid, hasSourceQuantityMismatch: true }, "step"), /mudou de saldo/);
+// Sem união a quantidade da fonte é só o saldo capturado: não gera divergência.
+assert.equal(getConsumptionValidationError({ ...valid, hasSourceQuantityMismatch: true }, "step"), null);
 // Em união a quantidade é digitada: acima do saldo não significa saldo alterado.
 const united = { ...valid, isUnited: true, hasSourceQuantityMismatch: true };
 assert.match(getConsumptionValidationError(united, "step"), /maior que o saldo/);
 assert.doesNotMatch(getConsumptionValidationError(united, "submit"), /mudou de saldo/);
 assert.match(getConsumptionValidationError(united, "submit"), /maior que o saldo/);
-assert.match(getConsumptionValidationError({ ...valid, sources: [{ ...source, amount_available: 1.234 }], hasSourceQuantityMismatch: true }, "submit"), /quantidades positivas/);
-assert.match(getConsumptionValidationError({ ...valid, sources: [{ ...source, amount_available: 1.234 }], hasSourceQuantityMismatch: true }, "step"), /mudou de saldo/);
+assert.match(getConsumptionValidationError({ ...united, sources: [{ ...source, amount_available: 1.234 }], hasSourceQuantityMismatch: false }, "submit"), /quantidades positivas/);
+assert.match(getConsumptionValidationError({ ...united, sources: [{ ...source, amount_available: 1.234 }], hasSourceQuantityMismatch: false }, "step"), /quantidades positivas/);
+
+// Sem união, vale o saldo atual do lote (refetch depois da seleção).
+const stale = [{ ...source, amount_available: 2 }];
+const lowered = getConsumptionAvailability(stale, [{ id: "a", quantity: 1.5 }], false);
+assert.deepEqual(lowered, { totalAvailable: 1.5, hasSourceQuantityMismatch: false });
+assert.equal(getConsumptionValidationError({ ...valid, totalConsumed: 1, ...lowered }, "submit"), null,
+  "Saldo menor que o capturado, mas suficiente, não bloqueia");
+assert.match(getConsumptionValidationError({ ...valid, totalConsumed: 1.6, ...lowered }, "submit"), /maior/);
+const raised = getConsumptionAvailability(stale, [{ id: "a", quantity: 5 }], false);
+assert.deepEqual(raised, { totalAvailable: 5, hasSourceQuantityMismatch: false });
+assert.equal(getConsumptionValidationError({ ...valid, totalConsumed: 4, ...raised }, "submit"), null,
+  "Saldo maior que o capturado libera o consumo");
+assert.equal(getConsumptionAvailability(stale, [], false).totalAvailable, 0, "Lote que sumiu não tem saldo");
+// Em união continua limitado ao digitado e sinaliza divergência.
+assert.deepEqual(getConsumptionAvailability(stale, [{ id: "a", quantity: 5 }], true), { totalAvailable: 2, hasSourceQuantityMismatch: false });
+assert.deepEqual(getConsumptionAvailability(stale, [{ id: "a", quantity: 1.5 }], true), { totalAvailable: 1.5, hasSourceQuantityMismatch: true });
 console.log("Validação de consumo da sessão: OK");

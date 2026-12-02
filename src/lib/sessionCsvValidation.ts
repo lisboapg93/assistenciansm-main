@@ -2,6 +2,7 @@ import { SESSION_TYPES, TYPES_WITH_EXPLANADOR_LEITOR } from "@/types/database";
 import type { ConsumptionSource, Participants, Vegetal } from "@/types/database";
 import { getSessionRoleValidationError } from "@/lib/sessionRoleEligibility";
 import type { MemberRoleData } from "@/lib/sessionRoleEligibility";
+import { getMemberDisplayNameForValue } from "@/lib/memberDisplay";
 import { formatLiters, isStockQuantity, sumStockQuantities } from "@/lib/stockQuantity";
 import {
   allowsTransmission,
@@ -252,16 +253,30 @@ const getLotConsumption = (session: ParsedSession) =>
     session.is_united ? source.amount_available : session.total_consumed,
   ] as const);
 
-const normalizeKeyText = (value: string | undefined) => (value ?? "").trim().toLowerCase();
+/**
+ * Nome como o índice único o compara: o trigger normalize_session_person_names
+ * grava a identificação exibida do membro (M./C. + nome, casando acentos,
+ * caixa e espaços por member_identity_key) ou, sem membro, normalize_person_name
+ * (NFC, espaços — inclusive Unicode — colapsados); o índice aplica lower(btrim()).
+ */
+const getPersonKey = (value: string | undefined, members: MemberRoleData[]) => {
+  const name = value ?? "";
+  if (!name.trim()) return "";
+  return getMemberDisplayNameForValue(name, members)
+    .normalize("NFC")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("pt-BR");
+};
 
 /** Mesmas colunas do índice único session_no_duplicate_logical_record_idx. */
-const getSessionUniqueKey = (session: ParsedSession) => JSON.stringify([
+const getSessionUniqueKey = (session: ParsedSession, members: MemberRoleData[]) => JSON.stringify([
   session.date,
   session.type,
-  normalizeKeyText(session.dirigente),
-  normalizeKeyText(session.mestre_assistente),
-  normalizeKeyText(session.explanador),
-  normalizeKeyText(session.leitor),
+  getPersonKey(session.dirigente, members),
+  getPersonKey(session.mestre_assistente, members),
+  getPersonKey(session.explanador, members),
+  getPersonKey(session.leitor, members),
   sumParticipants({
     mestres: session.mestres,
     conselheiros: session.conselheiros,
@@ -296,7 +311,7 @@ export function validateSessionCsvRows(
     const session = { ...validateSessionCsvRow(values, members, vegetais, reserved), rowNumber };
     if (!session.isValid) return session;
 
-    const key = getSessionUniqueKey(session);
+    const key = getSessionUniqueKey(session, members);
     const duplicateOf = firstRowByKey.get(key);
     if (duplicateOf !== undefined) {
       const errors = [...session.errors, `Sessão duplicada: igual à da linha ${duplicateOf} do arquivo`];

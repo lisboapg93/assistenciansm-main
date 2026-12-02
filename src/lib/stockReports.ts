@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { brazilianDateBoundaryIso, brazilianIsoDate, parseDbDateToLocal } from "@/lib/date";
-import { getMovementEffect } from "@/lib/stockMovements";
+import { parseDbDateToLocal } from "@/lib/date";
+import { getMovementCalendarDate, getMovementEffect } from "@/lib/stockMovements";
 import type { StockMovement } from "@/types/database";
 
 const toCentiliters = (value: number) => Math.round(value * 100);
@@ -11,6 +11,12 @@ const toCentiliters = (value: number) => Math.round(value * 100);
  * menos o "Saldo" devolvido em sessões unidas. Usado quando a sessão não está
  * no mapa recebido (por exemplo, sessão de outro ano que o filtro de sessões).
  */
+const getMovementYear = (m: StockMovement) => Number(getMovementCalendarDate(m).slice(0, 4));
+
+// Consumo de sessão excluída e o estorno dele se anulam; contá-los mostraria
+// consumo e entrada que não aconteceram.
+const countsInReports = (m: StockMovement) => !m.session_deleted;
+
 function getLedgerConsumptionBySessionId(movements: StockMovement[]): Map<string, number> {
   const centilitersBySession = new Map<string, number>();
   movements.forEach((m) => {
@@ -43,10 +49,7 @@ export function getMovementsByType(
 ) {
   if (!movements) return [];
 
-  const yearMovements = movements.filter((m) => {
-    const moveYear = Number(brazilianIsoDate(m.date).slice(0, 4));
-    return moveYear === year;
-  });
+  const yearMovements = movements.filter((m) => countsInReports(m) && getMovementYear(m) === year);
 
   const counts: Record<string, { type: string; quantidade: number; litros: number }> = {};
   const getSessionConsumption = createSessionConsumptionResolver(movements, consumptionBySessionId);
@@ -79,14 +82,12 @@ export function getStockEvolution(
 ) {
   if (!movements) return [];
 
-  const yearStart = new Date(brazilianDateBoundaryIso(`${year}-01-01`)!).getTime();
-  let accumulatedBalance = movements
-    .filter((m) => new Date(m.date).getTime() < yearStart)
+  const reportMovements = movements.filter(countsInReports);
+  let accumulatedBalance = reportMovements
+    .filter((m) => getMovementYear(m) < year)
     .reduce((sum, m) => sum + getMovementEffect(m.type, Number(m.quantity)), 0);
 
-  const yearMovements = movements
-    .filter((m) => Number(brazilianIsoDate(m.date).slice(0, 4)) === year)
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const yearMovements = reportMovements.filter((m) => getMovementYear(m) === year);
 
   if (yearMovements.length === 0) return [];
 
@@ -102,7 +103,7 @@ export function getStockEvolution(
   const getSessionConsumption = createSessionConsumptionResolver(movements, consumptionBySessionId);
 
   yearMovements.forEach((m) => {
-    const calendarDate = brazilianIsoDate(m.date);
+    const calendarDate = getMovementCalendarDate(m);
     const monthIndex = Number(calendarDate.slice(5, 7)) - 1;
     const monthKey = String(monthIndex).padStart(2, "0");
     if (!monthlyData[monthKey]) {

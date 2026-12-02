@@ -36,8 +36,11 @@ export async function registerSessionWithConsumption(
 ) {
   if (!session.registered_by_name.trim()
     || !isStockQuantity(session.total_consumed)
-    || sources.some((source) => !isStockQuantity(source.amount_available))
-    || session.total_consumed > sumStockQuantities(sources.map((source) => source.amount_available))) {
+    || (session.is_united && sources.some((source) => !isStockQuantity(source.amount_available)))
+    // Sem união a fonte guarda só o saldo capturado na seleção (pode estar
+    // desatualizado); o RPC debita o consumo total e valida o saldo atual.
+    || (session.is_united
+      && session.total_consumed > sumStockQuantities(sources.map((source) => source.amount_available)))) {
     return logAndThrow(new Error("Informe quem registrou a sessão e quantidades válidas de consumo."), {
       location: "sessionRegistration.validateQuantities", operation: "create", entity: "session",
     });

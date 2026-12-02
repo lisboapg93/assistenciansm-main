@@ -3,7 +3,8 @@ import { ArrowDownRight, ArrowUpRight, Settings } from "lucide-react";
 import { QueryError } from "@/components/QueryError";
 import { useStockMovements } from "@/hooks/useStockMovements";
 import { formatBrazilianDateTime } from "@/lib/date";
-import { getMovementsWithBalance, isIncomingMovement, isOutgoingMovement } from "@/lib/stockMovements";
+import { getMovementsWithBalance, isIncomingMovement, isOutgoingMovement, isSessionDayMovement } from "@/lib/stockMovements";
+import { formatSessionDate } from "@/lib/sessionDisplay";
 import { formatLiters } from "@/lib/stockQuantity";
 import type { MovementType } from "@/types/database";
 
@@ -42,7 +43,10 @@ export function StockMovementHistory({ vegetalId, currentQuantity, enabled }: St
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium">{movement.type}</p>
-              <p className="text-sm text-muted-foreground">{formatBrazilianDateTime(movement.date)}</p>
+              <p className="text-sm text-muted-foreground">{isSessionDayMovement(movement)
+                  ? `Sessão de ${formatSessionDate(movement.date)}`
+                  : formatBrazilianDateTime(movement.date)}
+              </p>
             </div>
             <p className="text-xs text-muted-foreground break-words">{movement.details}</p>
             <p className="text-xs font-medium mt-1">

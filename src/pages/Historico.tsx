@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
@@ -56,6 +56,7 @@ export default function Historico() {
   const [isExporting, setIsExporting] = useState(false);
   const [page, setPage] = useState(0);
   const deleteSession = useDeleteSession();
+  const deletingRef = useRef(false);
 
   useSessionChangesSubscription("historico-sessoes");
 
@@ -96,13 +97,17 @@ export default function Historico() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!isEditor || !sessionToDelete) return;
+    // isPending só muda no próximo render: o ref barra o duplo clique.
+    if (!isEditor || !sessionToDelete || deletingRef.current) return;
+    deletingRef.current = true;
     try {
       await deleteSession.mutateAsync(sessionToDelete.id);
       setSessionToDelete(null);
       setSelectedSession(null);
     } catch {
-      // A mutação já registra o erro e exibe a mensagem ao usuário.
+      // A mutação já registra o erro e exibe o toast; o diálogo continua aberto.
+    } finally {
+      deletingRef.current = false;
     }
   };
 

@@ -96,6 +96,7 @@ export default function NovaSessao() {
   const { totalAvailable, hasSourceQuantityMismatch } = getConsumptionAvailability(
     consumptionData.sources,
     vegetais || [],
+    consumptionData.is_united,
   );
   const totalConsumed = parseStockQuantityInput(consumptionData.total_consumed);
   const consumptionValidationInput: ConsumptionValidationInput = {

@@ -5,6 +5,7 @@ import {
   getSessionEditEligibilityChecks,
   getSessionEditRequirementChecks,
   getSessionFormError,
+  buildSessionUpdates,
   sessionToFormState,
 } from '../src/lib/sessionForm';
 import type { Session } from '../src/types/database';
@@ -109,4 +110,28 @@ test('getSessionFormError rejeita prefixo de transmissão na observação', () =
     editError(session, (state) => { state.contentData.observation = '[Transmissão da Assistência'; }) ?? '',
     /Transmissão da Assistência/,
   );
+});
+
+test('prefixo de transmissão em tipo sem transmissão é mantido na observação ao editar', () => {
+  const observation = '[Transmissão da Assistência - 2º Dirigente: Maria]\nTexto antigo';
+  const session = { ...legacySession, type: 'Quadro de Mestres', mestre_assistente: 'Maria', observation };
+  const state = sessionToFormState(session);
+  assert.equal(state.basicData.is_transmissao_assistencia, false);
+  assert.equal(state.contentData.observation, observation);
+
+  // Editar outro campo não força alterar a observação legada nem a apaga.
+  const change = (current: ReturnType<typeof sessionToFormState>) => { current.contentData.has_photo = true; };
+  assert.equal(editError(session, change), null);
+  const edited = sessionToFormState(session);
+  change(edited);
+  const updates = buildSessionUpdates(edited.basicData, edited.contentData, edited.participants, session);
+  assert.equal(updates.observation, observation);
+});
+
+test('sessão com transmissão continua separando o prefixo da observação', () => {
+  const observation = '[Transmissão da Assistência - 2º Dirigente: Maria]\nTexto';
+  const state = sessionToFormState({ ...legacySession, observation });
+  assert.equal(state.basicData.is_transmissao_assistencia, true);
+  assert.equal(state.basicData.segundo_dirigente, 'Maria');
+  assert.equal(state.contentData.observation, 'Texto');
 });

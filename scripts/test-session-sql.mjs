@@ -295,6 +295,34 @@ function verifyRecentHardening() {
   console.log('Passou: edição legada, observação longa, grau, nomes e estoque endurecidos');
 }
 
+function verifySessionMovementLifecycle() {
+  for (const file of readdirSync(path.join(root, 'supabase/migrations')).sort()) {
+    if (file < '20261201000000' || file > '20261202110000_mark_deleted_session_movements.sql') continue;
+    sql(`BEGIN;\n${readFileSync(path.join(root, 'supabase/migrations', file), 'utf8')}\nCOMMIT;`);
+  }
+
+  // Sessão unida: consumo e saldo levam a data da sessão; mudar a data move
+  // as movimentações e renomeia o lote de saldo.
+  const source = lot(10);
+  const id = register(session({ date: '2029-03-10', is_united: true, total_consumed: 6 }), source, 10);
+  check(`SELECT string_agg(DISTINCT (date AT TIME ZONE 'UTC')::text, ',') FROM public.stock_movement WHERE session_id=${quote(id)};`,
+    '2029-03-10 00:00:00');
+  const balance = sql(`SELECT vegetal_id FROM public.stock_movement WHERE session_id=${quote(id)} AND type='Saldo';`);
+  check(`SELECT name || '|' || envase_date FROM public.vegetal WHERE id=${quote(balance)};`, 'Saldo 2029-03-10 - Extra|2029-03-10');
+  sql(metadata(id, { date: '2029-03-11' }));
+  check(`SELECT string_agg(DISTINCT (date AT TIME ZONE 'UTC')::text, ',') FROM public.stock_movement WHERE session_id=${quote(id)};`,
+    '2029-03-11 00:00:00');
+  check(`SELECT name || '|' || envase_date FROM public.vegetal WHERE id=${quote(balance)};`, 'Saldo 2029-03-11 - Extra|2029-03-11');
+
+  // Exclusão: consumo, saldo e estornos ficam marcados e o estoque volta.
+  sql(asRole('editor', `DELETE FROM public.session WHERE id=${quote(id)};`));
+  check(`SELECT count(*) FILTER (WHERE session_deleted) || '/' || count(*) FROM public.stock_movement
+    WHERE vegetal_id IN (${quote(source)},${quote(balance)}) AND type <> 'Entrada';`, '4/4');
+  check(`SELECT quantity FROM public.vegetal WHERE id=${quote(source)};`, '10.00');
+  check(`SELECT quantity FROM public.vegetal WHERE id=${quote(balance)};`, '0.00');
+  console.log('Passou: datas de movimentações de sessão, lote de saldo e exclusão marcada');
+}
+
 let started = false;
 try {
   execFileSync(path.join(bin, 'initdb'), ['-D', data, '-A', 'trust', '-U', 'postgres', '--no-locale', '--encoding=UTF8'], { stdio: 'pipe' });
@@ -306,6 +334,7 @@ try {
     await verify();
     runUnicodeTests({ sql });
     verifyRecentHardening();
+    verifySessionMovementLifecycle();
   }
 } finally {
   if (started) execFileSync(path.join(bin, 'pg_ctl'), ['-D', data, '-m', 'immediate', 'stop'], { stdio: 'pipe' });

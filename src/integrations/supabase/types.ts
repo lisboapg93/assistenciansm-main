@@ -277,6 +277,7 @@ export type Database = {
           details: string | null
           id: string
           quantity: number
+          session_deleted: boolean
           session_id: string | null
           type: string
           vegetal_id: string | null
@@ -288,6 +289,7 @@ export type Database = {
           details?: string | null
           id?: string
           quantity: number
+          session_deleted?: boolean
           session_id?: string | null
           type: string
           vegetal_id?: string | null
@@ -298,6 +300,7 @@ export type Database = {
           details?: string | null
           id?: string
           quantity?: number
+          session_deleted?: boolean
           session_id?: string | null
           type?: string
           vegetal_id?: string | null

@@ -30,6 +30,13 @@ test("sessão simples envia o consumo solicitado em vez do saldo capturado", asy
   assert.equal(sources[0].amount_available, 100, "Não altera o rascunho do formulário");
 });
 
+test("sessão simples aceita saldo capturado desatualizado (o RPC valida o saldo atual)", async () => {
+  calls.length = 0;
+  const sources = [{ vegetal_id: "lote-a", vegetal_name: "Lote A", amount_available: 0.5 }];
+  await registerSessionWithConsumption({ ...session, total_consumed: 3 }, sources, []);
+  assert.equal(calls[0].args.p_sources[0].amount_available, 3);
+});
+
 test("união mantém as contribuições escolhidas e seu saldo", async () => {
   calls.length = 0;
   await registerSessionWithConsumption({ ...session, is_united: true }, [

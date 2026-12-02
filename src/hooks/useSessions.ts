@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { getErrorMessage, getUniqueViolationEntity, logAndThrow, throwQueryError } from "@/lib/errorLogging";
 import { subtractMonthsFromIsoDate, todayBrazilianIsoDate, toUtcDateBoundaryIso } from "@/lib/date";
 import { normalizeParticipants } from "@/lib/sessionData";
+import { buildSessionSearchFilter } from "@/lib/sessionSearch";
 import type { EditableSessionFields } from "@/lib/sessionForm";
 import { registerSessionWithConsumption } from "@/lib/sessionRegistration";
 import type { SessionRegistrationInput } from "@/lib/sessionRegistration";
@@ -34,12 +35,8 @@ export interface SessionPage {
   pageSize: number;
 }
 
-const sanitizeSearch = (value: string) =>
-  value.trim().slice(0, MAX_SEARCH_LENGTH).replace(/[,%().]/g, " ");
-
 const SESSION_LIST_QUERY_KEY = ["sessions"] as const;
 const SESSION_DETAIL_QUERY_KEY = ["session"] as const;
-const MAX_SEARCH_LENGTH = 100;
 
 // Cadastrar uma sessão abate estoque e pode criar membros (RPC
 // register_session_with_consumption), então todas essas listas mudam.
@@ -81,12 +78,8 @@ function buildSessionsQuery(filters?: SessionFilters, withCount = false) {
 
   if (filters?.types?.length) query = query.in("type", filters.types);
 
-  const search = filters?.search ? sanitizeSearch(filters.search) : "";
-  if (search) {
-    query = query.or(
-      `dirigente.ilike.*${search}*,explanador.ilike.*${search}*,leitor.ilike.*${search}*,mestre_assistente.ilike.*${search}*,type.ilike.*${search}*,observation.ilike.*${search}*`,
-    );
-  }
+  const searchFilter = buildSessionSearchFilter(filters?.search);
+  if (searchFilter) query = query.or(searchFilter);
 
   return query;
 }
@@ -277,14 +270,16 @@ export function useUpdateSession() {
       }
       return data;
     },
-    // update_session_metadata recusa campos de consumo e não toca em
-    // stock_movement: lotes e movimentações não mudam. A previsão de estoque
-    // usa o histórico (datas/participantes) e as funções podem criar membros.
+    // update_session_metadata recusa campos de consumo, mas mudar a data move
+    // as movimentações da sessão e o lote de saldo (sync_session_movement_dates).
+    // A previsão de estoque usa o histórico e as funções podem criar membros.
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: SESSION_LIST_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: SESSION_DETAIL_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ["members"] });
       queryClient.invalidateQueries({ queryKey: ["stock_forecast"] });
+      queryClient.invalidateQueries({ queryKey: ["stock_movements"] });
+      queryClient.invalidateQueries({ queryKey: ["vegetais"] });
       toast.success("Sessão atualizada!");
     },
     onError: (error) => {

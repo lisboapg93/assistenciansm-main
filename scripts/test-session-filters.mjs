@@ -63,4 +63,10 @@ assert.ok(december.url.searchParams.getAll("date").includes("lt.2026-01-01T00:00
 const recent = await requestFor({ year: 2024, month: 1, lastMonths: 3 });
 assert.equal(recent.url.searchParams.getAll("date").length, 1, "Período relativo mantém prioridade sobre ano/mês");
 assert.ok(recent.url.searchParams.get("date").startsWith("gte."));
+const searched = await requestFor({ search: "M. João" });
+assert.ok(
+  searched.url.searchParams.get("or").includes('dirigente.ilike."*M. João*"'),
+  "Busca precisa manter o ponto do nome exibido (M. João)",
+);
+
 console.log("Regressões de filtros de ano/mês e paginação HTTP do histórico: OK");
