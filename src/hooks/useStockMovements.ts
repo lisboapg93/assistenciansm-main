@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { StockMovement, MovementType } from "@/types/database";
 import type { Database } from "@/integrations/supabase/types";
-import { logAndThrow } from "@/lib/errorLogging";
+import { throwQueryError } from "@/lib/errorLogging";
 
 type StockMovementRow = Database["public"]["Tables"]["stock_movement"]["Row"];
 const FETCH_PAGE_SIZE = 500;
@@ -26,7 +26,7 @@ export function useStockMovements(vegetalId?: string, enabled = true) {
 
         const { data, error, count } = await query.range(offset, offset + FETCH_PAGE_SIZE - 1);
         if (error) {
-          return logAndThrow(error, {
+          return throwQueryError(error, {
             location: "useStockMovements.list",
             operation: "read",
             entity: "stock_movement",

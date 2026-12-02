@@ -19,6 +19,7 @@ import {
   EMPTY_CONTENT_DATA,
   getInvalidRoleFields,
   getSessionEditEligibilityChecks,
+  getSessionEditRequirementChecks,
   getSessionFormError,
   sessionToFormState,
 } from "@/lib/sessionForm";
@@ -74,11 +75,14 @@ export default function EditarSessao() {
   const handleSubmit = () => {
     if (!id || !session || updateSession.isPending) return;
 
+    // Como no banco, só exige o preenchimento dos campos que esta edição altera:
+    // sessões históricas incompletas continuam editáveis (ex.: só a observação).
     const validationError = getSessionFormError(basicData, participants, {
       members: memberList,
       requireRegisteredBy: false,
       eligibilityChecks,
-    });
+      editChecks: getSessionEditRequirementChecks(basicData, contentData, participants, session),
+    }, contentData);
     if (validationError) {
       toast.error(validationError);
       return;

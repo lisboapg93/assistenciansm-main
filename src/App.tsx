@@ -1,6 +1,6 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
@@ -8,6 +8,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { useAuthContext } from "@/hooks/useAuthContext";
 import { AccessError } from "@/components/AccessError";
 import { FullScreenSpinner } from "@/components/layout/FullScreenSpinner";
+import { logQueryError } from "@/lib/errorLogging";
 import { canAccessRoute, getHomeRoute, LOGIN_ROUTE, type ProtectedRoutePath } from "@/lib/permissions";
 import Login from "./pages/Login";
 
@@ -37,6 +38,13 @@ const PROTECTED_PAGES: ReadonlyArray<{ path: ProtectedRoutePath; Page: LazyExoti
 ];
 
 const queryClient = new QueryClient({
+  // Chamado uma vez por falha final (após os retries): grava o log adiado por
+  // throwQueryError sem duplicar um registro a cada tentativa.
+  queryCache: new QueryCache({
+    onError: (error) => {
+      void logQueryError(error);
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

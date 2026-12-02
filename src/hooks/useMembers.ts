@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import { getErrorMessage, logAndThrow, type ErrorLogContext } from "@/lib/errorLogging";
+import { getErrorMessage, logAndThrow, throwQueryError, type ErrorLogContext } from "@/lib/errorLogging";
 
 export type Member = Database["public"]["Tables"]["members"]["Row"];
 
@@ -33,7 +33,8 @@ export function useMembers() {
           .range(offset, offset + MEMBERS_PAGE_SIZE - 1);
 
         if (error) {
-          return logAndThrow(error, {
+          // O log é gravado uma vez pelo QueryCache, após o último retry.
+          return throwQueryError(error, {
             location: "useMembers.list",
             operation: "read",
             entity: "members",

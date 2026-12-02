@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,6 +10,33 @@ import { formatLiters, parseStockQuantityInput } from "@/lib/stockQuantity";
 import type { Vegetal } from "@/types/database";
 
 export type { SessionConsumptionData } from "@/lib/sessionForm";
+
+// Guarda o texto digitado para permitir valores parciais como "0" ou "0,".
+function SourceAmountInput({ amount, max, onChange }: {
+  amount: number;
+  max: number;
+  onChange: (amount: number) => void;
+}) {
+  const [draft, setDraft] = useState(amount ? String(amount) : "");
+  const value = (parseFloat(draft) || 0) === amount ? draft : amount ? String(amount) : "";
+
+  return (
+    <Input
+      type="number"
+      step="0.01"
+      min="0"
+      max={max}
+      value={value}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onChange(parseFloat(e.target.value) || 0);
+      }}
+      className="w-24"
+      placeholder="Qtd"
+    />
+  );
+}
 
 export function SessionConsumptionStep({ vegetais, consumptionData, setConsumptionData, totalAvailable }: {
   vegetais: Vegetal[] | undefined;
@@ -106,21 +133,10 @@ export function SessionConsumptionStep({ vegetais, consumptionData, setConsumpti
                     </p>
                   </div>
                   {isSelected && consumptionData.is_united && (
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min="0"
+                    <SourceAmountInput
+                      amount={source?.amount_available ?? 0}
                       max={vegetal.quantity}
-                      value={source?.amount_available || ""}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) =>
-                        handleSourceAmountChange(
-                          vegetal.id,
-                          parseFloat(e.target.value) || 0
-                        )
-                      }
-                      className="w-24"
-                      placeholder="Qtd"
+                      onChange={(amount) => handleSourceAmountChange(vegetal.id, amount)}
                     />
                   )}
                 </div>

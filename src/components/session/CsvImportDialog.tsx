@@ -30,7 +30,7 @@ import {
   parseSessionCsvText,
   toSessionRegistration,
 } from "@/lib/sessionCsvImport";
-import { validateSessionCsvRow } from "@/lib/sessionCsvValidation";
+import { validateSessionCsvRows } from "@/lib/sessionCsvValidation";
 import type { ParsedSession } from "@/lib/sessionCsvValidation";
 import { formatLiters } from "@/lib/stockQuantity";
 
@@ -121,10 +121,8 @@ export function CsvImportDialog({ open, onOpenChange, onSuccess }: CsvImportDial
       return;
     }
 
-    setParsedData(result.rows.map(({ values, rowNumber }) => ({
-      ...validateSessionCsvRow(values, members, vegetais),
-      rowNumber,
-    })));
+    // Valida em ordem de importação: linhas do mesmo lote dividem o saldo dele.
+    setParsedData(validateSessionCsvRows(result.rows, members, vegetais));
     setStep("preview");
   };
 

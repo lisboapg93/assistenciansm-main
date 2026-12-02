@@ -54,3 +54,26 @@ test('desfazer não sobrescreve atividade registrada por outra aba', () => {
   undo();
   assert.equal(storage.getItem(KEY), '42');
 });
+
+test('sessão recebida durante o logout é sempre ignorada', () => {
+  inactivity.recordActivity();
+  const gate = { signingOut: true, blockedAfterLogout: true };
+  assert.equal(inactivity.shouldIgnoreIncomingSession(true, gate), true);
+  // Logout (sessão nula) nunca é bloqueado.
+  assert.equal(inactivity.shouldIgnoreIncomingSession(false, gate), false);
+});
+
+test('após logout, renovação tardia sem atividade registrada é ignorada', () => {
+  const gate = { signingOut: false, blockedAfterLogout: true };
+  // clearLastActivity() no logout: um TOKEN_REFRESHED atrasado não traz atividade.
+  assert.equal(inactivity.shouldIgnoreIncomingSession(true, gate), true);
+  // Login legítimo em outra aba registra atividade antes de criar a sessão.
+  inactivity.markLoginAttemptActivity();
+  assert.equal(inactivity.shouldIgnoreIncomingSession(true, gate), false);
+});
+
+test('sem logout pendente, a sessão restaurada é aceita mesmo sem atividade', () => {
+  const gate = { signingOut: false, blockedAfterLogout: false };
+  assert.equal(inactivity.shouldIgnoreIncomingSession(true, gate), false);
+  assert.equal(inactivity.shouldIgnoreIncomingSession(false, gate), false);
+});

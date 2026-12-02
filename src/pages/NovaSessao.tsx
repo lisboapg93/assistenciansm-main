@@ -30,6 +30,7 @@ import {
   getBasicDataStepMessage,
   getEffectiveRoles,
   getInvalidRoleFields,
+  getObservationError,
   getSessionFormError,
   getSessionMemberNames,
   PARTICIPANTS_VALIDATION_MESSAGE,
@@ -109,7 +110,7 @@ export default function NovaSessao() {
   const handleSubmit = async () => {
     if (submittingRef.current) return;
 
-    const validationError = getSessionFormError(basicData, participants, validationContext)
+    const validationError = getSessionFormError(basicData, participants, validationContext, contentData)
       ?? getConsumptionValidationError(consumptionValidationInput, "submit");
     if (validationError) {
       toast.error(validationError);
@@ -139,7 +140,7 @@ export default function NovaSessao() {
       case 1:
         return getBasicDataStepMessage(basicData, validationContext);
       case 2:
-        return null;
+        return getObservationError(basicData, contentData);
       case 3:
         return areParticipantsValid(participants) ? null : PARTICIPANTS_VALIDATION_MESSAGE;
       case 4:

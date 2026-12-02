@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { getErrorMessage, logAndThrow } from "@/lib/errorLogging";
+import { getErrorMessage, throwQueryError } from "@/lib/errorLogging";
 import { isErrorLogMetadata, metadataText, sortErrorEntriesByRecency } from "@/lib/errorLogEntry";
 import type { ErrorEntry, ErrorLogMetadata } from "@/lib/errorLogEntry";
 
@@ -30,7 +30,7 @@ async function fetchTechnicalErrors(): Promise<ErrorEntry[]> {
     .limit(ERROR_LOGS_LIMIT);
 
   if (error) {
-    return logAndThrow(error, {
+    return throwQueryError(error, {
       location: "Erros.listTechnical",
       operation: "read",
       entity: "error_logs",
@@ -61,7 +61,7 @@ async function fetchOperationalErrors(): Promise<ErrorEntry[]> {
   const { data, error } = await supabase.rpc("list_operation_failure_logs", { p_limit: ERROR_LOGS_LIMIT });
 
   if (error) {
-    return logAndThrow(error, {
+    return throwQueryError(error, {
       location: "Erros.listOperational",
       operation: "read",
       entity: "operation_failure_logs",

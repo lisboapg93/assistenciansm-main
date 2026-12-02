@@ -31,6 +31,15 @@ function AuditDataSection({ entry }: { entry: AuditLog }) {
     );
   }
 
+  if (entry.action === "create" && entry.newData) {
+    return (
+      <div>
+        <p className="mb-1 font-medium">Dados cadastrados</p>
+        <AuditDataDetails data={entry.newData} />
+      </div>
+    );
+  }
+
   if (entry.action === "delete" && entry.oldData) {
     return (
       <div>

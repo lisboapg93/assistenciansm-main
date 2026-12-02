@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Droplets, LoaderCircle, Lock, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { useAuthContext } from "@/hooks/useAuthContext";
-import { logApplicationError } from "@/lib/errorLogging";
+import { logAuthError } from "@/lib/errorLogging";
 import { AccessError } from "@/components/AccessError";
 import { getHomeRoute } from "@/lib/permissions";
 
@@ -107,12 +107,9 @@ export default function Login() {
     const feedback = getLoginErrorFeedback(error);
     toast.error(feedback.message);
     if (!UNLOGGED_CATEGORIES.has(feedback.category)) {
-      void logApplicationError(error, {
-        location: "Login.handleLogin",
-        operation: "auth",
-        entity: "authentication",
-        metadata: { category: feedback.category },
-      });
+      // Sem sessão, log_application_error recusa o registro; log_auth_error
+      // aceita anon com escopo restrito e limite de volume.
+      void logAuthError(error, { location: "Login.handleLogin", category: feedback.category });
     }
   };
 

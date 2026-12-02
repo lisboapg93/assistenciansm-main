@@ -46,19 +46,27 @@ interface FilterState {
   entityType: EntityFilter;
   actorQuery: string;
   occurredFrom: string;
-  occurredTo: string;
+  /**
+   * `null` = data final padrão ("hoje", sem limite superior na consulta).
+   * Uma data fixa calculada na montagem esconderia registros novos quando a
+   * aba fica aberta depois da meia-noite.
+   */
+  occurredTo: string | null;
 }
 
 function getInitialFilters(): FilterState {
-  const occurredTo = todayBrazilianIsoDate();
-
   return {
     action: "all",
     entityType: "all",
     actorQuery: "",
-    occurredFrom: subtractMonthsFromIsoDate(occurredTo, DEFAULT_PERIOD_MONTHS),
-    occurredTo,
+    occurredFrom: subtractMonthsFromIsoDate(todayBrazilianIsoDate(), DEFAULT_PERIOD_MONTHS),
+    occurredTo: null,
   };
+}
+
+/** Escolher a data de hoje equivale ao padrão aberto; outra data é filtro. */
+function toOccurredToFilter(value: string): string | null {
+  return value === todayBrazilianIsoDate() ? null : value;
 }
 
 function AuditCards({ entries, onSelect }: { entries: AuditLog[]; onSelect: (entry: AuditLog) => void }) {
@@ -150,7 +158,7 @@ export default function Atividades() {
     entityType: filters.entityType === "all" ? undefined : filters.entityType,
     actorQuery: filters.actorQuery,
     occurredFrom: brazilianDateBoundaryIso(filters.occurredFrom),
-    occurredUntil: brazilianDateBoundaryIso(filters.occurredTo, true),
+    occurredUntil: filters.occurredTo === null ? undefined : brazilianDateBoundaryIso(filters.occurredTo, true),
   }), [filters]);
 
   const { data: auditPage, isLoading, isFetching, isError, refetch } = useAuditLogs(queryFilters, page, PAGE_SIZE);
@@ -169,7 +177,7 @@ export default function Atividades() {
     || filters.entityType !== "all"
     || Boolean(actorInput)
     || filters.occurredFrom !== initialFilters.occurredFrom
-    || filters.occurredTo !== initialFilters.occurredTo;
+    || filters.occurredTo !== null;
 
   const resetFilters = () => {
     setActorInput(initialFilters.actorQuery);
@@ -277,8 +285,8 @@ export default function Atividades() {
             />
             <Input
               type="date"
-              value={filters.occurredTo}
-              onChange={(event) => updateFilters({ occurredTo: event.target.value })}
+              value={filters.occurredTo ?? todayBrazilianIsoDate()}
+              onChange={(event) => updateFilters({ occurredTo: toOccurredToFilter(event.target.value) })}
               className="min-w-0 max-w-full"
               aria-label="Data final"
             />

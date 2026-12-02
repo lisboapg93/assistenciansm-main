@@ -2,8 +2,15 @@ import { SESSION_TYPES, TYPES_WITH_EXPLANADOR_LEITOR } from "@/types/database";
 import type { ConsumptionSource, Participants, Vegetal } from "@/types/database";
 import { getSessionRoleValidationError } from "@/lib/sessionRoleEligibility";
 import type { MemberRoleData } from "@/lib/sessionRoleEligibility";
-import { isStockQuantity, sumStockQuantities } from "@/lib/stockQuantity";
-import { allowsTransmission, areParticipantsValid, MAX_PARTICIPANTS } from "@/lib/sessionData";
+import { formatLiters, isStockQuantity, sumStockQuantities } from "@/lib/stockQuantity";
+import {
+  allowsTransmission,
+  areParticipantsValid,
+  formatTransmissionObservation,
+  MAX_PARTICIPANTS,
+  sumParticipants,
+} from "@/lib/sessionData";
+import { startsWithTransmissionPrefix, TRANSMISSION_PREFIX_OBSERVATION_MESSAGE } from "@/lib/sessionForm";
 
 export interface ParsedSession {
   rowNumber: number;
@@ -72,10 +79,17 @@ const parseDate = (value: string): string | null => {
   return `${year.toString().padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 };
 
+type CsvVegetal = Pick<Vegetal, "id" | "name" | "quantity">;
+
+/**
+ * Valida uma linha do CSV. `reservedByPreviousRows` informa quanto de cada lote
+ * as linhas válidas anteriores do mesmo arquivo já vão consumir.
+ */
 export const validateSessionCsvRow = (
   row: Record<string, string>,
   members: MemberRoleData[],
-  vegetais: Pick<Vegetal, "id" | "name" | "quantity">[],
+  vegetais: CsvVegetal[],
+  reservedByPreviousRows: ReadonlyMap<string, number> = new Map(),
 ): ParsedSession => {
   const errors: string[] = [];
 
@@ -187,11 +201,25 @@ export const validateSessionCsvRow = (
         errors.push(`Quantidade inválida para o lote ${vegetal.name}`);
         continue;
       }
+      // Sem união o RPC debita o consumo total do lote; em união, a quantidade da fonte.
+      const debited = isUnited || totalConsumed === null ? amount : totalConsumed;
+      const reserved = reservedByPreviousRows.get(vegetal.id) ?? 0;
+      const remaining = sumStockQuantities([Number(vegetal.quantity), -reserved]);
+      if (reserved > 0 && debited > remaining) {
+        errors.push(`Saldo insuficiente no lote ${vegetal.name}: as linhas anteriores do arquivo já usam `
+          + `${formatLiters(reserved)} e restam ${formatLiters(Math.max(remaining, 0))}`);
+        continue;
+      }
       sources.push({ vegetal_id: vegetal.id, vegetal_name: vegetal.name, amount_available: amount });
     }
     if (totalConsumed !== null && sumStockQuantities(sources.map((source) => source.amount_available)) < totalConsumed) {
       errors.push("Consumo maior que o total disponibilizado pelos lotes");
     }
+  }
+
+  const observation = row.observacao?.trim() || "";
+  if (!isTransmissaoAssistencia && startsWithTransmissionPrefix(observation)) {
+    errors.push(TRANSMISSION_PREFIX_OBSERVATION_MESSAGE);
   }
 
   return {
@@ -210,9 +238,75 @@ export const validateSessionCsvRow = (
     is_united: isUnited ?? false,
     has_photo: hasPhoto ?? false,
     has_audio: hasAudio ?? false,
-    observation: row.observacao?.trim() || undefined,
+    observation: observation || undefined,
     sources,
     isValid: errors.length === 0,
     errors,
   };
 };
+
+/** Quanto cada lote perde quando a sessão é registrada (como no RPC). */
+const getLotConsumption = (session: ParsedSession) =>
+  session.sources.map((source) => [
+    source.vegetal_id,
+    session.is_united ? source.amount_available : session.total_consumed,
+  ] as const);
+
+const normalizeKeyText = (value: string | undefined) => (value ?? "").trim().toLowerCase();
+
+/** Mesmas colunas do índice único session_no_duplicate_logical_record_idx. */
+const getSessionUniqueKey = (session: ParsedSession) => JSON.stringify([
+  session.date,
+  session.type,
+  normalizeKeyText(session.dirigente),
+  normalizeKeyText(session.mestre_assistente),
+  normalizeKeyText(session.explanador),
+  normalizeKeyText(session.leitor),
+  sumParticipants({
+    mestres: session.mestres,
+    conselheiros: session.conselheiros,
+    instrutivo: session.instrutivo,
+    socios: session.socios,
+    visitantes: session.visitantes,
+    jovens: session.jovens,
+  }),
+  session.total_consumed,
+  formatTransmissionObservation(
+    session.is_transmissao_assistencia ? session.segundo_dirigente ?? "" : null,
+    session.observation || "",
+  ),
+  session.has_photo,
+  session.has_audio,
+]);
+
+/**
+ * Valida as linhas na ordem do arquivo, como serão importadas: cada linha
+ * válida reserva o saldo dos lotes que usa e sessões repetidas (que o índice
+ * único rejeitaria) são sinalizadas, evitando importações parciais.
+ */
+export function validateSessionCsvRows(
+  rows: ReadonlyArray<{ values: Record<string, string>; rowNumber: number }>,
+  members: MemberRoleData[],
+  vegetais: CsvVegetal[],
+): ParsedSession[] {
+  const reserved = new Map<string, number>();
+  const firstRowByKey = new Map<string, number>();
+
+  return rows.map(({ values, rowNumber }) => {
+    const session = { ...validateSessionCsvRow(values, members, vegetais, reserved), rowNumber };
+    if (!session.isValid) return session;
+
+    const key = getSessionUniqueKey(session);
+    const duplicateOf = firstRowByKey.get(key);
+    if (duplicateOf !== undefined) {
+      const errors = [...session.errors, `Sessão duplicada: igual à da linha ${duplicateOf} do arquivo`];
+      return { ...session, errors, isValid: false };
+    }
+
+    firstRowByKey.set(key, rowNumber);
+    for (const [vegetalId, amount] of getLotConsumption(session)) {
+      reserved.set(vegetalId, sumStockQuantities([reserved.get(vegetalId) ?? 0, amount]));
+    }
+    return session;
+  });
+}

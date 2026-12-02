@@ -58,9 +58,12 @@ function getAuditFieldLabel(field: string) {
     .replace(/^./, (character) => character.toUpperCase());
 }
 
-function formatCalendarDate(value: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
+// Colunas DATE chegam como "YYYY-MM-DD"; session.date (timestamptz) guarda o dia
+// calendário à meia-noite UTC. Outros instantes são exibidos com horário.
+function formatAuditDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?(?:Z|\+00(?::?00)?))?$/.exec(value);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  return Number.isNaN(Date.parse(value)) ? value : formatBrazilianDateTime(value);
 }
 
 function AuditValue({ field, value }: { field: string; value: unknown }) {
@@ -73,7 +76,7 @@ function AuditValue({ field, value }: { field: string; value: unknown }) {
 
   if (typeof value === "string") {
     if (field.endsWith("_at")) return <>{formatBrazilianDateTime(value)}</>;
-    if (field === "date" || field.endsWith("_date")) return <>{formatCalendarDate(value)}</>;
+    if (field === "date" || field.endsWith("_date")) return <>{formatAuditDate(value)}</>;
     return <>{value}</>;
   }
 

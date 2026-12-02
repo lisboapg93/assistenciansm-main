@@ -19,6 +19,12 @@ export function getConsumptionValidationError(
 
   const quantityInvalid = sources.some((source) => !isStockQuantity(source.amount_available));
   if (isSubmit && quantityInvalid) return "Informe quantidades positivas com no máximo 2 casas decimais para cada vegetal.";
+  // Em união a quantidade de cada lote é digitada: acima do saldo é um valor a
+  // corrigir no campo. Sem união ela é o saldo capturado na seleção, então a
+  // divergência só ocorre quando o saldo do lote mudou depois disso.
+  if (hasSourceQuantityMismatch && isUnited) return isSubmit
+    ? "A quantidade informada para um lote é maior que o saldo do lote. Ajuste-a antes de salvar."
+    : "A quantidade informada para um lote é maior que o saldo do lote.";
   if (hasSourceQuantityMismatch) return isSubmit
     ? "Um lote mudou de saldo. Desmarque e selecione-o novamente antes de salvar."
     : "Um lote mudou de saldo. Desmarque e selecione-o novamente.";

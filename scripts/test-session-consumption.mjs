@@ -18,6 +18,11 @@ assert.equal(getConsumptionValidationError({ ...valid, sources: [source, source]
 assert.match(getConsumptionValidationError({ ...valid, totalConsumed: 2.01 }, "submit"), /maior/);
 assert.match(getConsumptionValidationError({ ...valid, totalConsumed: 0 }, "step"), /positivo/);
 assert.match(getConsumptionValidationError({ ...valid, hasSourceQuantityMismatch: true }, "step"), /mudou de saldo/);
+// Em união a quantidade é digitada: acima do saldo não significa saldo alterado.
+const united = { ...valid, isUnited: true, hasSourceQuantityMismatch: true };
+assert.match(getConsumptionValidationError(united, "step"), /maior que o saldo/);
+assert.doesNotMatch(getConsumptionValidationError(united, "submit"), /mudou de saldo/);
+assert.match(getConsumptionValidationError(united, "submit"), /maior que o saldo/);
 assert.match(getConsumptionValidationError({ ...valid, sources: [{ ...source, amount_available: 1.234 }], hasSourceQuantityMismatch: true }, "submit"), /quantidades positivas/);
 assert.match(getConsumptionValidationError({ ...valid, sources: [{ ...source, amount_available: 1.234 }], hasSourceQuantityMismatch: true }, "step"), /mudou de saldo/);
 console.log("Validação de consumo da sessão: OK");

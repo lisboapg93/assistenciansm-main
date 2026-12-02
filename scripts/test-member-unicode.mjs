@@ -141,3 +141,49 @@ export function runUnicodeTests({ sql }) {
   check(`SELECT quantity FROM public.vegetal WHERE id=${quote(stock)};`, '8.00');
   console.log('Passou: M./C./sem título distintos, elegibilidade Unicode e autorização editor/assistant/viewer/anon');
 }
+
+// Mesmo conjunto de \s/trim() do JavaScript; normalize_person_name deve
+// tratá-lo igual desde 20261201130000_normalize_unicode_spaces_in_person_names.
+export const JS_WHITESPACE = [
+  '\t', '\n', '\v', '\f', '\r', ' ', ' ', ' ',
+  ...Array.from({ length: 11 }, (_, index) => String.fromCharCode(0x2000 + index)),
+  ' ', ' ', ' ', ' ', '　', '﻿',
+];
+
+// Executado manualmente/por harness com PostgreSQL depois de todas as migrations.
+export function runUnicodeWhitespaceTests({ sql }) {
+  const check = (statement, expected) => assert.equal(sql(statement), String(expected));
+  for (const space of JS_WHITESPACE) {
+    const code = space.codePointAt(0).toString(16).padStart(4, '0');
+    check(`SELECT public.normalize_person_name(${quote(`${space}joão${space}${space}silva${space}`)});`, 'João Silva');
+    check(`SELECT public.person_name_key(${quote(`João${space}Silva`)})=public.person_name_key('João Silva');`, 't');
+    check(`SELECT public.normalize_person_name(${quote(space.repeat(3))}) IS NULL; -- U+${code}`, 't');
+  }
+  // U+180E deixou de ser espaço no Unicode 6.3 e em \s do JavaScript.
+  check(`SELECT public.normalize_person_name(${quote('a᠎b')})=${quote('A᠎b')};`, 't');
+  console.log('Passou: normalize_person_name trata os mesmos espaços que \\s do JavaScript');
+}
+
+// Comportamento do cliente: normalizeName/getMemberIdentityKey usam \s e
+// trim(), que já reconhecem o conjunto acima. Só roda ao executar o script.
+if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+  const { test } = await import('node:test');
+  const { buildSync } = await import('esbuild');
+  const { fileURLToPath } = await import('node:url');
+  const { outputFiles } = buildSync({
+    entryPoints: [fileURLToPath(new URL('../src/lib/memberDisplay.ts', import.meta.url))],
+    bundle: true, write: false, format: 'esm', platform: 'node',
+  });
+  const { normalizeName, getMemberIdentityKey } = await import(
+    `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`
+  );
+
+  test('cliente trata todos os espaços Unicode de \\s como espaço simples', () => {
+    for (const space of JS_WHITESPACE) {
+      assert.equal(normalizeName(`${space}João${space}${space}Silva${space}`), 'joao silva');
+      assert.equal(getMemberIdentityKey(`Mestre${space}João${space}Silva`), 'm. joao silva');
+      assert.equal(normalizeName(space.repeat(3)), '');
+    }
+    assert.notEqual(normalizeName('a᠎b'), 'a b');
+  });
+}

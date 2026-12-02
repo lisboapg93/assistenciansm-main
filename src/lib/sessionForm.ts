@@ -106,12 +106,29 @@ export function getSessionMemberNames(roles: EffectiveRoles): string[] {
     .filter((name): name is string => Boolean(name));
 }
 
+/**
+ * Na edição, quais regras de preenchimento valem, como em validate_session_data
+ * (migration 20261107120000): cada regra só é verificada quando o UPDATE altera
+ * os campos dela, para que sessões históricas incompletas continuem editáveis.
+ */
+export interface SessionEditRequirementChecks {
+  /** Data, tipo, dirigente e mestre assistente. */
+  required: boolean;
+  /** Explanador e leitor nos tipos que os exigem. */
+  explanadorLeitor: boolean;
+  participants: boolean;
+  /** Transmissão e prefixo de transmissão na observação. */
+  transmission: boolean;
+}
+
 interface SessionFormValidationContext {
   members: MemberRoleData[];
   /** A edição não altera quem registrou; o cadastro exige o campo. */
   requireRegisteredBy: boolean;
   /** Na edição, só revalida funções que mudaram (dados históricos são preservados). */
   eligibilityChecks?: SessionRoleEligibilityChecks;
+  /** Na edição, só exige o preenchimento do que mudou. Ausente: valida tudo (cadastro). */
+  editChecks?: SessionEditRequirementChecks;
 }
 
 function getRoleValidationError(data: SessionBasicData, context: SessionFormValidationContext) {
@@ -139,6 +156,24 @@ const isMissingExplanadorLeitor = (data: SessionBasicData) =>
 const isInvalidTransmission = (data: SessionBasicData) =>
   data.is_transmissao_assistencia && (!allowsTransmission(data.type) || isBlank(data.segundo_dirigente));
 
+/**
+ * O banco trata como transmissão toda observação que começa com este texto
+ * (`position(...) = 1`, sensível a maiúsculas); a observação é gravada aparada.
+ */
+const TRANSMISSION_OBSERVATION_START = "[Transmissão da Assistência";
+
+export const TRANSMISSION_PREFIX_OBSERVATION_MESSAGE =
+  "A observação não pode começar com \"[Transmissão da Assistência\". Marque a opção de transmissão ou altere o início do texto.";
+
+export const startsWithTransmissionPrefix = (observation: string) =>
+  observation.trim().startsWith(TRANSMISSION_OBSERVATION_START);
+
+/** Observação digitada que o banco leria (ou rejeitaria) como transmissão. */
+export function getObservationError(data: SessionBasicData, content: SessionContentData) {
+  if (data.is_transmissao_assistencia) return null;
+  return startsWithTransmissionPrefix(content.observation) ? TRANSMISSION_PREFIX_OBSERVATION_MESSAGE : null;
+}
+
 /** Mensagem exibida sob o passo "Dados Básicos" enquanto ele não pode avançar. */
 export function getBasicDataStepMessage(data: SessionBasicData, context: SessionFormValidationContext) {
   if (isMissingRequiredField(data, context.requireRegisteredBy)) {
@@ -151,16 +186,26 @@ export function getBasicDataStepMessage(data: SessionBasicData, context: Session
   return getRoleValidationError(data, context);
 }
 
-/** Primeiro erro que impede salvar a sessão (dados básicos e participantes). */
+/** Primeiro erro que impede salvar a sessão (dados básicos, conteúdo e participantes). */
 export function getSessionFormError(
   data: SessionBasicData,
   participants: Participants,
   context: SessionFormValidationContext,
+  content: SessionContentData,
 ) {
-  if (isMissingRequiredField(data, context.requireRegisteredBy)) return "Preencha os campos obrigatórios";
-  if (isMissingExplanadorLeitor(data)) return "Explanador e Leitor são obrigatórios para este tipo de sessão";
-  if (isInvalidTransmission(data)) return "A transmissão exige um tipo permitido e o segundo dirigente.";
-  if (!areParticipantsValid(participants)) return PARTICIPANTS_VALIDATION_MESSAGE;
+  const checks = context.editChecks;
+  if ((checks?.required ?? true) && isMissingRequiredField(data, context.requireRegisteredBy)) {
+    return "Preencha os campos obrigatórios";
+  }
+  if ((checks?.explanadorLeitor ?? true) && isMissingExplanadorLeitor(data)) {
+    return "Explanador e Leitor são obrigatórios para este tipo de sessão";
+  }
+  if (checks?.transmission ?? true) {
+    if (isInvalidTransmission(data)) return "A transmissão exige um tipo permitido e o segundo dirigente.";
+    const observationError = getObservationError(data, content);
+    if (observationError) return observationError;
+  }
+  if ((checks?.participants ?? true) && !areParticipantsValid(participants)) return PARTICIPANTS_VALIDATION_MESSAGE;
   return getRoleValidationError(data, context);
 }
 
@@ -272,6 +317,40 @@ export function sessionToFormState(session: Session) {
       observation: transmission.observation,
     } satisfies SessionContentData,
     participants: session.participants,
+  };
+}
+
+const PARTICIPANT_KEYS = ["mestres", "conselheiros", "instrutivo", "socios", "visitantes", "jovens"] as const;
+
+const haveParticipantsChanged = (current: Participants, original: Session) => {
+  // Como o `IS DISTINCT FROM` do jsonb: compara todas as chaves, inclusive legadas.
+  const previous = (original.participants ?? {}) as Record<string, unknown>;
+  const currentValues = current as unknown as Record<string, unknown>;
+  const keys = new Set<string>([...PARTICIPANT_KEYS, ...Object.keys(currentValues), ...Object.keys(previous)]);
+  return [...keys].some((key) => currentValues[key] !== previous[key])
+    || sumParticipants(current) !== original.total_participants;
+};
+
+/**
+ * Regras de preenchimento a verificar na edição. Espelha validate_session_data
+ * comparando o que buildSessionUpdates enviará com a sessão gravada.
+ */
+export function getSessionEditRequirementChecks(
+  data: SessionBasicData,
+  content: SessionContentData,
+  participants: Participants,
+  original: Session,
+): SessionEditRequirementChecks {
+  const updates = buildSessionUpdates(data, content, participants, original);
+  const typeChanged = updates.type !== original.type;
+  const changedRole = (field: "dirigente" | "mestre_assistente" | "explanador" | "leitor") => field in updates;
+
+  return {
+    required: typeChanged || updates.date !== original.date.slice(0, 10)
+      || changedRole("dirigente") || changedRole("mestre_assistente"),
+    explanadorLeitor: typeChanged || changedRole("explanador") || changedRole("leitor"),
+    participants: haveParticipantsChanged(participants, original),
+    transmission: typeChanged || (updates.observation ?? null) !== (original.observation ?? null),
   };
 }
 

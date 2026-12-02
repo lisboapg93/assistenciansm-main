@@ -70,7 +70,11 @@ const columnByAlias = new Map<string, SessionCsvColumn>(
   CSV_TEMPLATE_HEADERS.flatMap((column) => HEADER_ALIASES[column].map((alias) => [normalizeHeader(alias), column] as const)),
 );
 
-export function mapSessionCsvRows(rows: string[][]) {
+/**
+ * Associa as colunas do modelo. `lineNumbers[i]` é a linha física (1-based) do
+ * arquivo onde `rows[i]` começa; sem ele, assume linhas consecutivas desde a 1.
+ */
+export function mapSessionCsvRows(rows: string[][], lineNumbers?: readonly number[]) {
   const headerRow = rows[0] ?? [];
   // Dados posicionais começam por uma data. Um nome/observação igual a um
   // alias (por exemplo "Áudio") não transforma esses dados em cabeçalho.
@@ -101,7 +105,8 @@ export function mapSessionCsvRows(rows: string[][]) {
     }
   }
 
-  const dataRows = hasHeader ? rows.slice(1) : rows;
+  const firstDataIndex = hasHeader ? 1 : 0;
+  const dataRows = rows.slice(firstDataIndex);
   const preparedRows = dataRows.map((row, rowIndex) => {
     const values: Record<string, string> = {};
     const positionalColumns = !hasHeader && row.length <= LEGACY_POSITIONAL_HEADERS.length
@@ -114,7 +119,8 @@ export function mapSessionCsvRows(rows: string[][]) {
     CSV_TEMPLATE_HEADERS.forEach((column) => {
       values[column] ??= "";
     });
-    return { values, rowNumber: rowIndex + (hasHeader ? 2 : 1) };
+    const index = rowIndex + firstDataIndex;
+    return { values, rowNumber: lineNumbers?.[index] ?? index + 1 };
   });
   return { rows: preparedRows, hasHeader, error: undefined };
 }

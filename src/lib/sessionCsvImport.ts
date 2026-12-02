@@ -55,29 +55,70 @@ export interface SessionCsvTextParseResult {
   error?: string;
 }
 
-/** Lê o texto do CSV (delimitador detectado) e associa as colunas do modelo. */
-export function parseSessionCsvText(text: string): SessionCsvTextParseResult {
-  const normalized = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
-  if (!normalized) {
-    return { rows: [], parseErrors: [], error: "O conteúdo do CSV está vazio" };
-  }
+const countLineBreaks = (text: string) => text.split("\n").length - 1;
 
-  const [firstLine = "", ...otherLines] = normalized.split("\n");
-  const separatorHint = EXCEL_SEPARATOR_HINT.exec(firstLine.trim());
-  const body = separatorHint ? otherLines.join("\n") : normalized;
+interface CsvTextRows {
+  rows: string[][];
+  /** Linha física (1-based) do arquivo onde cada linha de `rows` começa. */
+  lineNumbers: number[];
+  delimiter: string;
+  parseErrors: string[];
+}
+
+/**
+ * Lê as linhas guardando a linha física de cada uma no arquivo original:
+ * conta a linha "sep=", as linhas em branco ignoradas e as quebras de linha
+ * dentro de campos entre aspas, para que os erros apontem a linha que o
+ * usuário vê no editor.
+ */
+function readCsvRows(text: string): CsvTextRows {
+  const lines = text.split("\n");
+  const firstContentLine = lines.findIndex((line) => line.trim() !== "");
+  const separatorHint = EXCEL_SEPARATOR_HINT.exec(lines[firstContentLine]?.trim() ?? "");
+  const bodyStartLine = separatorHint ? firstContentLine + 1 : 0;
+  const body = lines.slice(bodyStartLine).join("\n");
   const forcedDelimiter = separatorHint?.[1];
 
-  const result = Papa.parse<string[]>(body, {
+  const rows: string[][] = [];
+  const lineNumbers: number[] = [];
+  const parseErrors: string[] = [];
+  let detectedDelimiter = "";
+  Papa.parse<string[]>(body, {
     delimiter: forcedDelimiter ?? "", // "" => detecção automática
     skipEmptyLines: "greedy",
     dynamicTyping: false,
-  });
-  const delimiter = forcedDelimiter ?? result.meta.delimiter;
+    // Com texto, o step é síncrono; meta.cursor aponta logo após a linha lida.
+    step: (result) => {
+      detectedDelimiter ||= result.meta.delimiter;
+      const cells = Array.isArray(result.data) ? result.data.map((cell) => String(cell ?? "")) : [];
+      const rowEnd = body[result.meta.cursor - 1] === "\n" ? result.meta.cursor - 1 : result.meta.cursor;
+      const lastLine = countLineBreaks(body.slice(0, rowEnd));
+      const lineNumber = bodyStartLine + lastLine - countLineBreaks(cells.join("")) + 1;
 
-  const parseErrors = (result.errors ?? []).map((error) => {
-    const rowLabel = typeof error.row === "number" ? `linha ${error.row + 1}` : "linha ?";
-    return `${rowLabel}: ${error.message}`;
+      for (const error of result.errors ?? []) {
+        const rowLabel = typeof error.row === "number" ? `linha ${lineNumber}` : "linha ?";
+        parseErrors.push(`${rowLabel}: ${error.message}`);
+      }
+      const trimmed = cells.map((cell) => cell.trim());
+      if (trimmed.some((cell) => cell !== "")) {
+        rows.push(trimmed);
+        lineNumbers.push(lineNumber);
+      }
+    },
   });
+
+  return { rows, lineNumbers, delimiter: forcedDelimiter ?? detectedDelimiter, parseErrors };
+}
+
+/** Lê o texto do CSV (delimitador detectado) e associa as colunas do modelo. */
+export function parseSessionCsvText(text: string): SessionCsvTextParseResult {
+  // Sem trim: remover linhas do início deslocaria a numeração das linhas.
+  const normalized = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  if (!normalized.trim()) {
+    return { rows: [], parseErrors: [], error: "O conteúdo do CSV está vazio" };
+  }
+
+  const { rows: rawRows, lineNumbers, delimiter, parseErrors } = readCsvRows(normalized);
   if (parseErrors.length > 0) {
     return {
       rows: [],
@@ -86,16 +127,11 @@ export function parseSessionCsvText(text: string): SessionCsvTextParseResult {
       error: "O CSV contém linhas com formato inválido. Corrija o arquivo e tente novamente.",
     };
   }
-
-  const rawRows = (result.data ?? [])
-    .filter((row): row is string[] => Array.isArray(row))
-    .map((row) => row.map((cell) => String(cell ?? "").trim()))
-    .filter((row) => row.some((cell) => cell !== ""));
   if (rawRows.length === 0) {
     return { rows: [], delimiter, parseErrors: [], error: "Não foi possível ler nenhuma linha do CSV" };
   }
 
-  const mapping = mapSessionCsvRows(rawRows);
+  const mapping = mapSessionCsvRows(rawRows, lineNumbers);
   if (mapping.error) {
     return { rows: [], delimiter, parseErrors: [mapping.error], error: mapping.error };
   }

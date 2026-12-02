@@ -68,11 +68,11 @@ export function getEligibleDirigentes<T extends MemberRoleData>(
   }
 
   if (type === "Quadro de Mestres") {
-    return members;
+    return members.filter((member) => !!member.grau);
   }
 
   if (type === "Extra") {
-    return members.filter((member) => member.grau !== GRAU_QUADRO_DE_SOCIOS);
+    return members.filter((member) => !!member.grau && member.grau !== GRAU_QUADRO_DE_SOCIOS);
   }
 
   return members.filter((member) => member.grau === GRAU_QUADRO_DE_MESTRE);
@@ -98,11 +98,11 @@ export function getDirigenteRuleDescription(type: string, onlyQuadroDeMestre = f
   }
 
   if (type === "Quadro de Mestres") {
-    return "Todos os membros.";
+    return "Todos os membros com grau definido.";
   }
 
   if (type === "Extra") {
-    return "Todos, exceto Quadro de Sócios.";
+    return "Todos com grau definido, exceto Quadro de Sócios.";
   }
 
   return "Apenas membros do Quadro de Mestres.";

@@ -10,7 +10,32 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.18"
+  }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
   }
   public: {
     Tables: {
@@ -28,6 +53,7 @@ export type Database = {
           origin: string | null
           related_session_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -63,18 +89,19 @@ export type Database = {
           error_location: string
           error_message: string
           id: string
-          metadata: Json
+          metadata: NonNullable<Json>
           occurred_at: string
           operation: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           entity?: string | null
           entity_id?: string | null
           error_location: string
           error_message: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           occurred_at?: string
           operation?: string | null
           user_id?: string | null
@@ -85,7 +112,7 @@ export type Database = {
           error_location?: string
           error_message?: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           occurred_at?: string
           operation?: string | null
           user_id?: string | null
@@ -100,6 +127,7 @@ export type Database = {
           is_socio_nucleo: boolean
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           grau?: string | null
@@ -124,12 +152,13 @@ export type Database = {
           error_location: string
           error_message: string
           id: string
-          input_payload: Json
-          metadata: Json
+          input_payload: NonNullable<Json>
+          metadata: NonNullable<Json>
           occurred_at: string
           operation: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           entity: string
           entity_id?: string | null
@@ -137,8 +166,8 @@ export type Database = {
           error_location: string
           error_message: string
           id?: string
-          input_payload?: Json
-          metadata?: Json
+          input_payload?: NonNullable<Json>
+          metadata?: NonNullable<Json>
           occurred_at?: string
           operation: string
           user_id?: string | null
@@ -150,8 +179,8 @@ export type Database = {
           error_location?: string
           error_message?: string
           id?: string
-          input_payload?: Json
-          metadata?: Json
+          input_payload?: NonNullable<Json>
+          metadata?: NonNullable<Json>
           occurred_at?: string
           operation?: string
           user_id?: string | null
@@ -166,6 +195,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -184,7 +214,7 @@ export type Database = {
       }
       session: {
         Row: {
-          consumption: Json
+          consumption: NonNullable<Json>
           created_at: string
           date: string
           dirigente: string
@@ -195,14 +225,15 @@ export type Database = {
           leitor: string | null
           mestre_assistente: string | null
           observation: string | null
-          participants: Json
+          participants: NonNullable<Json>
           registered_by_name: string | null
           total_participants: number
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          consumption?: Json
+          consumption?: NonNullable<Json>
           created_at?: string
           date: string
           dirigente: string
@@ -213,14 +244,14 @@ export type Database = {
           leitor?: string | null
           mestre_assistente?: string | null
           observation?: string | null
-          participants?: Json
+          participants?: NonNullable<Json>
           registered_by_name?: string | null
           total_participants?: number
           type: string
           updated_at?: string
         }
         Update: {
-          consumption?: Json
+          consumption?: NonNullable<Json>
           created_at?: string
           date?: string
           dirigente?: string
@@ -231,7 +262,7 @@ export type Database = {
           leitor?: string | null
           mestre_assistente?: string | null
           observation?: string | null
-          participants?: Json
+          participants?: NonNullable<Json>
           registered_by_name?: string | null
           total_participants?: number
           type?: string
@@ -250,6 +281,7 @@ export type Database = {
           type: string
           vegetal_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date?: string
@@ -294,6 +326,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -327,6 +360,7 @@ export type Database = {
           responsavel_chacrona: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auxiliary?: string | null
           chacrona_species?: string | null
@@ -431,7 +465,7 @@ export type Database = {
         }
       }
       ensure_person_members: { Args: { p_names: string[] }; Returns: undefined }
-      get_stock_forecast: { Args: never; Returns: Json }
+      get_stock_forecast: { Args: Record<PropertyKey, never>; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -439,7 +473,7 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_authenticated: { Args: never; Returns: boolean }
+      is_authenticated: { Args: Record<PropertyKey, never>; Returns: boolean }
       list_audit_logs: {
         Args: {
           p_action?: string
@@ -474,8 +508,8 @@ export type Database = {
           error_location: string
           error_message: string
           id: string
-          input_payload: Json
-          metadata: Json
+          input_payload: NonNullable<Json>
+          metadata: NonNullable<Json>
           occurred_at: string
           operation: string
           user_id: string | null
@@ -495,6 +529,15 @@ export type Database = {
           p_error_message: string
           p_metadata?: Json
           p_operation?: string
+        }
+        Returns: string
+      }
+      log_auth_error: {
+        Args: {
+          p_category: string
+          p_error_location: string
+          p_error_message: string
+          p_metadata?: Json
         }
         Returns: string
       }
@@ -528,7 +571,7 @@ export type Database = {
       update_session_metadata: {
         Args: { p_session_id: string; p_updates: Json }
         Returns: {
-          consumption: Json
+          consumption: NonNullable<Json>
           created_at: string
           date: string
           dirigente: string
@@ -539,7 +582,7 @@ export type Database = {
           leitor: string | null
           mestre_assistente: string | null
           observation: string | null
-          participants: Json
+          participants: NonNullable<Json>
           registered_by_name: string | null
           total_participants: number
           type: string
@@ -680,6 +723,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       app_role: ["viewer", "editor", "assistant"],

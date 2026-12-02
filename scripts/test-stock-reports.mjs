@@ -29,4 +29,21 @@ assert.deepEqual(evolution.map(({ entrada, consumo, saldo }) => ({ entrada, cons
 ]);
 assert.equal(getStockEvolution(movements, 2025, 7.25, consumption, 2025).at(-1).saldo, 7.25);
 assert.deepEqual(getStockEvolution([], 2025, 0, consumption, 2025), []);
+
+// Sessão unida fora do mapa (ex.: ano diferente do filtro de sessões):
+// fontes A 1.0 + B 1.5, saldo 0.5 → consumo real 2.0.
+const unitedMovements = [
+  movement("2024-12-01T12:00:00Z", "Entrada", 10),
+  movement("2025-03-10T00:00:00Z", "Consumo", 1, "united"),
+  movement("2025-03-10T00:00:00Z", "Consumo", 1.5, "united"),
+  movement("2025-03-10T00:00:00Z", "Saldo", 0.5, "united"),
+];
+assert.deepEqual(getMovementsByType(unitedMovements, 2025, new Map()), [
+  { type: "Consumo", quantidade: 2, litros: 2 },
+  { type: "Saldo", quantidade: 1, litros: 0.5 },
+]);
+const unitedEvolution = getStockEvolution(unitedMovements, 2025, 99, new Map(), 2026);
+assert.deepEqual(unitedEvolution.map(({ entrada, consumo, saldo }) => ({ entrada, consumo, saldo })), [
+  { entrada: 0, consumo: 2, saldo: 8 },
+]);
 console.log("Relatórios de movimentação e evolução de estoque: OK");

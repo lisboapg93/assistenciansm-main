@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Session, Consumption, ConsumptionSource } from "@/types/database";
 import type { Database } from "@/integrations/supabase/types";
 import { toast } from "sonner";
-import { getErrorMessage, getUniqueViolationEntity, logAndThrow } from "@/lib/errorLogging";
+import { getErrorMessage, getUniqueViolationEntity, logAndThrow, throwQueryError } from "@/lib/errorLogging";
 import { subtractMonthsFromIsoDate, todayBrazilianIsoDate, toUtcDateBoundaryIso } from "@/lib/date";
 import { normalizeParticipants } from "@/lib/sessionData";
 import type { EditableSessionFields } from "@/lib/sessionForm";
@@ -101,7 +101,7 @@ export function useSessions(filters?: SessionFilters, enabled = true) {
         const { data, error, count } = await buildSessionsQuery(filters, true)
           .range(offset, offset + FETCH_PAGE_SIZE - 1);
         if (error) {
-          return logAndThrow(error, {
+          return throwQueryError(error, {
             location: "useSessions.list",
             operation: "read",
             entity: "session",
@@ -131,7 +131,7 @@ export function usePaginatedSessions(
       const { data, error, count } = await buildSessionsQuery(filters, true)
         .range(offset, offset + pageSize - 1);
       if (error) {
-        return logAndThrow(error, {
+        return throwQueryError(error, {
           location: "useSessions.paginatedList",
           operation: "read",
           entity: "session",
@@ -155,7 +155,7 @@ export function useSession(id: string | undefined) {
         .eq("id", id)
         .maybeSingle();
       if (error) {
-        return logAndThrow(error, {
+        return throwQueryError(error, {
           location: "useSessions.getById",
           operation: "read",
           entity: "session",

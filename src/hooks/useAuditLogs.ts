@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { logAndThrow } from "@/lib/errorLogging";
+import { throwQueryError } from "@/lib/errorLogging";
 
 export type AuditAction = "create" | "update" | "delete";
 export type AuditEntityType = "session" | "vegetal" | "stock_movement" | "members";
@@ -81,7 +81,7 @@ export function useAuditLogs(filters: AuditLogFilters, page: number, pageSize: n
       });
 
       if (error) {
-        return logAndThrow(error, {
+        return throwQueryError(error, {
           location: "useAuditLogs.list",
           operation: "read",
           entity: "audit_logs",

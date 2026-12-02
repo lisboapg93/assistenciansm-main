@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tansta
 import { supabase } from "@/integrations/supabase/client";
 import { Vegetal } from "@/types/database";
 import { toast } from "sonner";
-import { getErrorMessage, logAndThrow } from "@/lib/errorLogging";
+import { getErrorMessage, logAndThrow, throwQueryError } from "@/lib/errorLogging";
 import type { VegetalInput } from "@/lib/stockEntry";
 import type { ManualStockOperation } from "@/lib/stockMovements";
 
@@ -75,7 +75,7 @@ export function useVegetais(showArchived = false) {
 
         const { data, error, count } = await query;
         if (error) {
-          return logAndThrow(error, {
+          return throwQueryError(error, {
             location: "useVegetais.list",
             operation: "read",
             entity: "vegetal",
@@ -85,7 +85,7 @@ export function useVegetais(showArchived = false) {
         const page = (data || []) as Vegetal[];
         vegetais.push(...page);
         if (count === null || (page.length === 0 && offset < count)) {
-          return logAndThrow(new Error("Não foi possível carregar todos os lotes de vegetal"), {
+          return throwQueryError(new Error("Não foi possível carregar todos os lotes de vegetal"), {
             location: "useVegetais.list.pagination",
             operation: "read",
             entity: "vegetal",
@@ -108,7 +108,7 @@ export function useStockForecast(enabled: boolean) {
       const rpc = supabase.rpc.bind(supabase) as unknown as StockForecastRpc;
       const { data, error } = await rpc("get_stock_forecast");
       if (error) {
-        return logAndThrow(error, {
+        return throwQueryError(error, {
           location: "Estoque.getStockForecast",
           operation: "read",
           entity: "session",

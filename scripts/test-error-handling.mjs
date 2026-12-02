@@ -161,3 +161,63 @@ test("getErrorMessage é idempotente depois de logAndThrow", async () => {
     },
   );
 });
+
+test("leitura com retry registra o log uma única vez, só na falha final", async () => {
+  const { QueryClient, QueryCache } = await import("@tanstack/query-core");
+  const { throwQueryError, logQueryError, getErrorMessage, calls } = fixture();
+  let attempts = 0;
+  const client = new QueryClient({
+    queryCache: new QueryCache({ onError: (error) => { void logQueryError(error); } }),
+    defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+  });
+  const raw = { code: "42501", message: 'permission denied for table "members"' };
+  await assert.rejects(client.fetchQuery({
+    queryKey: ["members"],
+    queryFn: async () => {
+      attempts += 1;
+      return throwQueryError(raw, { location: "useMembers.list", operation: "read", entity: "members", metadata: { offset: 0 } });
+    },
+  }), (error) => {
+    assert.equal(error.message, "Você não tem permissão para realizar esta operação.");
+    assert.equal(error.code, "42501");
+    assert.equal(getErrorMessage(error), error.message);
+    return true;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(attempts, 2);
+  assert.deepEqual(calls.map((call) => call.name), ["log_application_error"]);
+  assert.equal(calls[0].args.p_error_location, "useMembers.list");
+  assert.equal(calls[0].args.p_metadata.offset, 0);
+  assert.equal(calls[0].args.p_metadata.error_code, "42501");
+  client.clear();
+});
+
+test("logQueryError ignora erros sem contexto e não registra o mesmo erro duas vezes", async () => {
+  const { throwQueryError, logQueryError, calls } = fixture();
+  await logQueryError(new Error("sem contexto"));
+  let thrown;
+  try { throwQueryError({ message: "falha" }, { location: "Erros.listTechnical", operation: "read", entity: "error_logs" }); }
+  catch (error) { thrown = error; }
+  await logQueryError(thrown);
+  await logQueryError(thrown);
+  assert.deepEqual(calls.map((call) => call.name), ["log_application_error"]);
+});
+
+test("falha de login sem sessão usa a RPC anônima restrita e não envia e-mail ou segredos", async () => {
+  const { logAuthError, calls } = fixture();
+  const error = Object.assign(new Error("Failed to fetch https://projeto.example.invalid/auth?apikey=chave-privada pessoa@example.invalid"), { status: 0 });
+  await logAuthError(error, { location: "Login.handleLogin", category: "supabase_connection" });
+  assert.deepEqual(calls.map((call) => call.name), ["log_auth_error"]);
+  const { args } = calls[0];
+  assert.deepEqual(Object.keys(args).sort(), ["p_category", "p_error_location", "p_error_message", "p_metadata"]);
+  assert.equal(args.p_category, "supabase_connection");
+  assert.equal(args.p_error_location, "Login.handleLogin");
+  assert.ok(args.p_error_message.length <= 500);
+  assert.equal(args.p_metadata.error_category, "Conexão indisponível");
+  assert.doesNotMatch(JSON.stringify(args), /chave-privada|pessoa@example|projeto\.example/);
+});
+
+test("falha ao persistir log de login não lança", async () => {
+  const { logAuthError } = fixture(true);
+  await logAuthError(new Error("boom"), { location: "Login.handleLogin", category: "unknown" });
+});

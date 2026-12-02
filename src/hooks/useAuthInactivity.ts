@@ -51,6 +51,33 @@ export function markLoginAttemptActivity(): () => void {
   };
 }
 
+export interface IncomingSessionGate {
+  /** Logout desta aba em andamento. */
+  signingOut: boolean;
+  /** Houve logout (manual, por inatividade ou de outra aba) sem login explícito depois. */
+  blockedAfterLogout: boolean;
+}
+
+/**
+ * Decide se uma sessão recebida do cliente Supabase (SIGNED_IN, TOKEN_REFRESHED,
+ * INITIAL_SESSION...) deve ser descartada. Uma renovação de token em voo no
+ * momento do logout pode regravar a sessão e emitir TOKEN_REFRESHED depois que
+ * o estado foi limpo; sem esta trava, ela reabriria a sessão encerrada.
+ *
+ * Após o logout a última atividade é apagada; um login legítimo (nesta ou em
+ * outra aba) a registra antes de criar a sessão, então só sessões sem
+ * atividade registrada são descartadas. Logout (sessão nula) nunca é bloqueado.
+ */
+export function shouldIgnoreIncomingSession(
+  hasSession: boolean,
+  gate: IncomingSessionGate,
+  lastActivity: number | null = readLastActivity(),
+): boolean {
+  if (!hasSession) return false;
+  if (gate.signingOut) return true;
+  return gate.blockedAfterLogout && lastActivity === null;
+}
+
 export function useAuthInactivity(user: User | null, signOut: () => Promise<void>) {
   useEffect(() => {
     if (!user) return;

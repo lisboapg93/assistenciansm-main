@@ -4,6 +4,38 @@ import { brazilianDateBoundaryIso, brazilianIsoDate, parseDbDateToLocal } from "
 import { getMovementEffect } from "@/lib/stockMovements";
 import type { StockMovement } from "@/types/database";
 
+const toCentiliters = (value: number) => Math.round(value * 100);
+
+/**
+ * Consumo real de cada sessão segundo o livro razão: soma das saídas "Consumo"
+ * menos o "Saldo" devolvido em sessões unidas. Usado quando a sessão não está
+ * no mapa recebido (por exemplo, sessão de outro ano que o filtro de sessões).
+ */
+function getLedgerConsumptionBySessionId(movements: StockMovement[]): Map<string, number> {
+  const centilitersBySession = new Map<string, number>();
+  movements.forEach((m) => {
+    if (!m.session_id || (m.type !== "Consumo" && m.type !== "Saldo")) return;
+    const signed = toCentiliters(Math.abs(Number(m.quantity))) * (m.type === "Consumo" ? 1 : -1);
+    centilitersBySession.set(m.session_id, (centilitersBySession.get(m.session_id) ?? 0) + signed);
+  });
+  return new Map(
+    [...centilitersBySession].map(([sessionId, centiliters]) => [sessionId, Math.max(0, centiliters) / 100]),
+  );
+}
+
+function createSessionConsumptionResolver(
+  movements: StockMovement[],
+  consumptionBySessionId: ReadonlyMap<string, number>,
+) {
+  let ledger: Map<string, number> | undefined;
+  return (sessionId: string) => {
+    const known = consumptionBySessionId.get(sessionId);
+    if (known !== undefined) return known;
+    ledger ??= getLedgerConsumptionBySessionId(movements);
+    return ledger.get(sessionId) ?? 0;
+  };
+}
+
 export function getMovementsByType(
   movements: StockMovement[] | undefined,
   year: number,
@@ -17,6 +49,7 @@ export function getMovementsByType(
   });
 
   const counts: Record<string, { type: string; quantidade: number; litros: number }> = {};
+  const getSessionConsumption = createSessionConsumptionResolver(movements, consumptionBySessionId);
   const consumedSessions = new Set<string>();
   yearMovements.forEach((m) => {
     if (!counts[m.type]) {
@@ -31,7 +64,7 @@ export function getMovementsByType(
     }
 
     consumedSessions.add(m.session_id);
-    counts[m.type].litros += consumptionBySessionId.get(m.session_id) ?? Math.abs(m.quantity);
+    counts[m.type].litros += getSessionConsumption(m.session_id);
   });
 
   return Object.values(counts).sort((a, b) => b.litros - a.litros);
@@ -66,6 +99,7 @@ export function getStockEvolution(
     ledgerDelta: number;
   }> = {};
   const consumedSessions = new Set<string>();
+  const getSessionConsumption = createSessionConsumptionResolver(movements, consumptionBySessionId);
 
   yearMovements.forEach((m) => {
     const calendarDate = brazilianIsoDate(m.date);
@@ -91,9 +125,11 @@ export function getStockEvolution(
       if (Number(m.quantity) >= 0) monthlyData[monthKey].saida += Number(m.quantity);
       else monthlyData[monthKey].entrada += Math.abs(Number(m.quantity));
     } else if (m.type === "Consumo") {
-      if (!m.session_id || !consumedSessions.has(m.session_id)) {
-        if (m.session_id) consumedSessions.add(m.session_id);
-        monthlyData[monthKey].consumo += consumptionBySessionId.get(m.session_id || "") ?? Math.abs(Number(m.quantity));
+      if (!m.session_id) {
+        monthlyData[monthKey].consumo += Math.abs(Number(m.quantity));
+      } else if (!consumedSessions.has(m.session_id)) {
+        consumedSessions.add(m.session_id);
+        monthlyData[monthKey].consumo += getSessionConsumption(m.session_id);
       }
     }
   });
