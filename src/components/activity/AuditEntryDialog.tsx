@@ -9,6 +9,7 @@ import {
   getAuditActorName,
   getAuditOriginLabel,
 } from "@/lib/auditLabels";
+import { getAuditRecordContext } from "@/lib/auditData";
 import { formatBrazilianDateTime } from "@/lib/date";
 
 function DetailField({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
@@ -23,10 +24,19 @@ function DetailField({ label, children, className }: { label: string; children: 
 
 function AuditDataSection({ entry }: { entry: AuditLog }) {
   if (entry.action === "update" && entry.oldData && entry.newData) {
+    const context = getAuditRecordContext(entry.oldData, entry.newData);
     return (
-      <div>
-        <p className="mb-1 font-medium">Alterações realizadas</p>
-        <AuditChangesDetails oldData={entry.oldData} newData={entry.newData} />
+      <div className="space-y-4">
+        <div>
+          <p className="mb-1 font-medium">Alterações realizadas</p>
+          <AuditChangesDetails oldData={entry.oldData} newData={entry.newData} />
+        </div>
+        {Object.keys(context).length > 0 && (
+          <div>
+            <p className="mb-1 font-medium">Registro alterado</p>
+            <AuditDataDetails data={context} />
+          </div>
+        )}
       </div>
     );
   }

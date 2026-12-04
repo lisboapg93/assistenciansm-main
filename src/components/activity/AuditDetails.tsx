@@ -39,6 +39,7 @@ const auditFieldLabels: Record<string, string> = {
   has_photo: "Possui foto",
   has_audio: "Possui áudio",
   session_id: "Sessão relacionada",
+  session_deleted: "Sessão excluída (fora dos relatórios)",
   details: "Detalhes",
   created_at: "Cadastrado em",
   updated_at: "Atualizado em",
