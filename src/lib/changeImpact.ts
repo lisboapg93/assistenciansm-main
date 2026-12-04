@@ -4,7 +4,6 @@ import {
   getEligibleDirigentes,
   getEligibleExplanadores,
   getEligibleMestresAssistentes,
-  isEligibleMestreAssistente,
   type MemberRoleData,
 } from "@/lib/sessionRoleEligibility";
 import { formatLiters } from "@/lib/stockQuantity";
@@ -44,24 +43,6 @@ function countLinkedSessions(sessions: ImpactSession[], members: ImpactMember[],
     getSessionPersonNames(session).some((name) => resolvesTo(members, name, id))).length;
 }
 
-/** Sessões em que o membro é mestre assistente válido hoje e deixa de ser com `after`. */
-function countBlockedMestreAssistenteSessions(
-  sessions: ImpactSession[],
-  before: ImpactMember[],
-  after: ImpactMember[],
-  id: string,
-) {
-  return sessions.filter(({ mestre_assistente: name }) =>
-    !!name?.trim()
-    && resolvesTo(before, name, id)
-    && isEligibleMestreAssistente(name, before)
-    && !isEligibleMestreAssistente(name, after)).length;
-}
-
-const blockedMestreAssistenteMessage = (count: number) =>
-  `${plural(count, "sessão o tem", "sessões o têm")} como Mestre Assistente: a próxima edição `
-  + `${count === 1 ? "dessa sessão será bloqueada" : "dessas sessões será bloqueada"} até trocar o Mestre Assistente.`;
-
 /** Impactos de editar grau, nome ou "sócio do núcleo" de um membro. */
 export function getMemberEditImpacts(
   original: ImpactMember,
@@ -95,9 +76,6 @@ export function getMemberEditImpacts(
   if (getEligibleMestresAssistentes([original]).length > 0 && getEligibleMestresAssistentes([updated]).length === 0) {
     impacts.push("Deixará de aparecer como opção de Mestre Assistente (exige Quadro de Mestre e sócio do núcleo).");
   }
-  const blocked = countBlockedMestreAssistenteSessions(sessions, before, after, original.id);
-  if (blocked > 0) impacts.push(blockedMestreAssistenteMessage(blocked));
-
   const lostTypes = SESSION_TYPES.filter((type) =>
     getEligibleDirigentes(type, [original]).length > 0 && getEligibleDirigentes(type, [updated]).length === 0);
   if (lostTypes.length > 0) {
@@ -117,7 +95,6 @@ export function getMemberDeletionImpacts(
   members: ImpactMember[],
   sessions: ImpactSession[],
 ): ChangeImpacts {
-  const after = members.filter((other) => other.id !== member.id);
   const impacts: ChangeImpacts = [];
 
   const linked = countLinkedSessions(sessions, members, member.id);
@@ -127,9 +104,6 @@ export function getMemberDeletionImpacts(
       + "mas sem vínculo com o cadastro e fora das estatísticas de participação.",
     );
   }
-
-  const blocked = countBlockedMestreAssistenteSessions(sessions, members, after, member.id);
-  if (blocked > 0) impacts.push(blockedMestreAssistenteMessage(blocked));
 
   return impacts;
 }

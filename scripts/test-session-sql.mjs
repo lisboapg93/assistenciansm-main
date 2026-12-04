@@ -366,13 +366,22 @@ function verifySocioNucleoMestreAssistente() {
   const old = sql(`SELECT id FROM public.session ORDER BY created_at, id LIMIT 1;`);
   error(registration(session({ date: '2029-07-01' }), [{ vegetal_id: lot(), amount_available: 100 }]),
     /mestre assistente deve ser um membro do Quadro de Mestre e sócio do núcleo/);
-  // Toda edição revalida, mesmo sem mudar o mestre assistente.
-  error(metadata(old, { has_photo: true }), /sócio do núcleo/);
-
-  sql(`UPDATE public.members SET is_socio_nucleo = true WHERE name = 'Auxiliar';`);
-  register(session({ date: '2029-07-02' }));
+  // Mestre assistente inalterado mantém o histórico; trocar revalida.
   sql(metadata(old, { has_photo: true }));
-  console.log('Passou: mestre assistente exige Quadro de Mestre e sócio do núcleo em cadastro e edição');
+  sql(`UPDATE public.members SET is_socio_nucleo = true WHERE name = 'Auxiliar';`);
+  const recent = register(session({ date: '2029-07-02' }));
+  sql(`UPDATE public.members SET is_socio_nucleo = false WHERE name = 'Auxiliar';`);
+  error(metadata(recent, { mestre_assistente: 'M. Ninguém' }), /sócio do núcleo/);
+  sql(`UPDATE public.members SET is_socio_nucleo = true WHERE name = 'Auxiliar';`);
+
+  // Deixou de ser mestre: "M. Auxiliar" gravado resolve para o cadastro atual,
+  // sem criar membro duplicado sem grau.
+  sql(`UPDATE public.members SET grau = 'Corpo do Conselho' WHERE name = 'Auxiliar';`);
+  const resolved = sql(`SELECT public.find_member_display_name('M. Auxiliar');`);
+  if (resolved !== 'C. Auxiliar') throw new Error(`Título antigo não resolveu: ${resolved}`);
+  sql(metadata(recent, { has_photo: true }));
+  sql(`UPDATE public.members SET grau = 'Quadro de Mestre' WHERE name = 'Auxiliar';`);
+  console.log('Passou: mestre assistente exige Quadro de Mestre e sócio do núcleo ao cadastrar ou trocar; histórico preservado');
 }
 
 let started = false;

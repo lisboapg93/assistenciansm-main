@@ -19,6 +19,8 @@ test('membro exato sem título tem prioridade e ambiguidade não resolve', () =>
   const mestre = { name: 'João Silva', grau: 'Quadro de Mestre', is_socio_nucleo: false };
   assert.equal(findMemberByName([joao, mestre], 'João Silva'), undefined);
   assert.equal(findMemberByName([joao, mestre], 'M. João Silva'), mestre);
-  // Nome com título não cai para o nome base.
-  assert.equal(findMemberByName([{ name: 'Ana', grau: null }], 'M. Ana'), undefined);
+  // Título antigo (era mestre, hoje não) casa com o único membro de mesmo nome base.
+  assert.equal(findMemberByName([{ name: 'Ana', grau: null }], 'M. Ana')?.name, 'Ana');
+  assert.equal(findMemberByName([joao], 'M. João Silva'), joao);
+  assert.equal(findMemberByName([joao, homonimo], 'M. João Silva'), undefined);
 });

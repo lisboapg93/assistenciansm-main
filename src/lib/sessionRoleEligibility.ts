@@ -61,8 +61,8 @@ export function getSessionRoleEligibilityChecks(
     segundoDirigente: contextChanged || changed(current.segundoDirigente, original.segundoDirigente),
     explanador: changed(current.explanador, original.explanador),
     leitor: changed(current.leitor, original.leitor),
-    // Regra do mestre assistente vale em toda edição, inclusive de sessão antiga.
-    mestreAssistente: true,
+    // Mestre assistente inalterado mantém o histórico (era mestre e sócio na data).
+    mestreAssistente: changed(current.mestreAssistente, original.mestreAssistente),
   };
 }
 
@@ -173,8 +173,8 @@ export function getSessionRoleValidationError({
     ["leitor", leitor],
   ] as const;
 
-  // Só as funções da lista entram na duplicidade; o mestre assistente, revalidado
-  // em toda edição, não obriga a revisar duplicidades históricas.
+  // Só as funções da lista entram na duplicidade; trocar o mestre assistente
+  // não obriga a revisar duplicidades históricas.
   const shouldCheckDuplicates = !validateEligibility
     || Boolean(validateEligibility.dirigente || validateEligibility.segundoDirigente
       || validateEligibility.explanador || validateEligibility.leitor);
@@ -211,8 +211,7 @@ export function getSessionRoleValidationError({
     return "O explanador deve ser um membro cadastrado e não pode ser do Quadro de Sócios.";
   }
 
-  // Na edição (checagem explícita) a falta do nome também falha: o banco
-  // revalida o mestre assistente sempre, inclusive em sessões antigas sem ele.
+  // Na edição (checagem explícita), apagar o mestre assistente também falha.
   // No cadastro, campo vazio é tratado pela validação de obrigatórios.
   const missingMestreAssistente = !mestreAssistente?.trim();
   if ((validateEligibility?.mestreAssistente ?? true)

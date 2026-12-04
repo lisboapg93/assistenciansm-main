@@ -55,11 +55,12 @@ test('edição de sessão legada só na observação não exige campos históric
   assert.equal(editError(session, (state) => { state.contentData.observation = 'Corrigida'; }), null);
 });
 
-test('toda edição exige mestre assistente do Quadro de Mestre e sócio do núcleo', () => {
+test('mestre assistente histórico inalterado não bloqueia a edição; trocá-lo exige mestre sócio', () => {
   const observationOnly = (state: ReturnType<typeof sessionToFormState>) => { state.contentData.observation = 'Corrigida'; };
-  assert.match(editError(legacySession, observationOnly) ?? '', /sócio do núcleo/);
+  assert.equal(editError(legacySession, observationOnly), null);
   const notSocio = { ...legacySession, mestre_assistente: 'Fora' };
-  assert.match(editError(notSocio, observationOnly) ?? '', /sócio do núcleo/);
+  assert.equal(editError(notSocio, observationOnly), null);
+  assert.match(editError(legacySession, (state) => { state.basicData.mestre_assistente = 'Fora'; }) ?? '', /sócio do núcleo/);
 });
 
 test('alterar o tipo revalida mestre assistente, explanador e leitor', () => {

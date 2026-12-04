@@ -20,19 +20,24 @@ test('edição sem consequência não gera aviso', () => {
   assert.deepEqual(getMemberEditImpacts(ana, { ...ana, is_socio_nucleo: true }, members, [session()]), []);
 });
 
-test('troca de grau avisa nome exibido, sessões desvinculadas e mestre assistente bloqueado', () => {
+test('troca de grau avisa nome exibido e perdas de elegibilidade, mantendo o vínculo histórico', () => {
   const impacts = getMemberEditImpacts(joao, { ...joao, grau: 'Corpo do Conselho' }, members, [session(), session()]);
   assert.match(impacts[0], /"C\. João" \(hoje "M\. João"\)/);
-  assert.match(impacts[1], /2 sessões registradas.*deixarão de ser vinculadas/);
+  assert.ok(!impacts.some((impact) => /deixarão de ser vinculadas|bloqueada/.test(impact)));
   assert.ok(impacts.some((impact) => /opção de Mestre Assistente/.test(impact)));
-  assert.ok(impacts.some((impact) => /2 sessões o têm como Mestre Assistente/.test(impact)));
   assert.ok(impacts.some((impact) => /dirigente em sessões: .*Instrutiva/.test(impact)));
 });
 
-test('desmarcar sócio do núcleo bloqueia as sessões em que é mestre assistente', () => {
+test('homônimo faz sessões com o título antigo perderem o vínculo', () => {
+  const homonimo = { id: '9', name: 'João', grau: null, is_socio_nucleo: false };
+  const impacts = getMemberEditImpacts(joao, { ...joao, grau: 'Corpo do Conselho' }, [...members, homonimo], [session()]);
+  assert.ok(impacts.some((impact) => /1 sessão registrada.*deixará de ser vinculada/.test(impact)));
+});
+
+test('desmarcar sócio do núcleo só tira da lista de Mestre Assistente', () => {
   const impacts = getMemberEditImpacts(joao, { ...joao, is_socio_nucleo: false }, members, [session()]);
-  assert.equal(impacts.length, 2);
-  assert.match(impacts[1], /1 sessão o tem como Mestre Assistente.*dessa sessão/);
+  assert.equal(impacts.length, 1);
+  assert.match(impacts[0], /opção de Mestre Assistente/);
 });
 
 test('ganhar título mantém o vínculo de sessões gravadas sem título', () => {
@@ -43,10 +48,10 @@ test('ganhar título mantém o vínculo de sessões gravadas sem título', () =>
   assert.match(impacts[0], /"C\. Pedro"/);
 });
 
-test('excluir membro avisa sessões citadas e mestre assistente bloqueado', () => {
+test('excluir membro avisa sessões que citam o nome', () => {
   const impacts = getMemberDeletionImpacts(joao, members, [session(), session({ mestre_assistente: null })]);
+  assert.deepEqual(impacts.length, 1);
   assert.match(impacts[0], /1 sessão cita "M\. João"/);
-  assert.match(impacts[1], /1 sessão o tem como Mestre Assistente/);
   assert.deepEqual(getMemberDeletionImpacts(ana, members, [session({ dirigente: 'Outro' })]), []);
 });
 
