@@ -19,6 +19,11 @@ export function getCurrentBrazilianYear(): number {
   return Number(todayBrazilianIsoDate().slice(0, 4));
 }
 
+/** Mês atual em Fortaleza, 0 = janeiro. */
+export function getCurrentBrazilianMonthIndex(): number {
+  return Number(todayBrazilianIsoDate().slice(5, 7)) - 1;
+}
+
 /** Anos selecionáveis, do mais recente para o mais antigo. */
 export function getReportYears(currentYear: number, startYear = REPORTS_START_YEAR): number[] {
   const length = Math.max(1, currentYear - startYear + 1);

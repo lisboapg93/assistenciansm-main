@@ -1,6 +1,5 @@
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { parseDbDateToLocal } from "@/lib/date";
 import { getMovementCalendarDate, getMovementEffect } from "@/lib/stockMovements";
 import type { StockMovement } from "@/types/database";
 
@@ -73,85 +72,87 @@ export function getMovementsByType(
   return Object.values(counts).sort((a, b) => b.litros - a.litros);
 }
 
+const MONTH_LABELS = Array.from({ length: 12 }, (_, monthIndex) =>
+  format(new Date(2000, monthIndex, 1), "MMM", { locale: ptBR }));
+
+/**
+ * Evolução mensal do estoque. Mostra todos os meses do ano (até o mês atual,
+ * no ano corrente), inclusive os sem movimentação. O saldo de cada mês é
+ * reconstruído de trás para frente a partir do estoque atual: o histórico
+ * antigo pode estar incompleto (lotes anteriores ao livro de movimentações),
+ * mas o estoque atual e as movimentações recentes são confiáveis.
+ */
 export function getStockEvolution(
   movements: StockMovement[] | undefined,
   year: number,
   currentStock: number,
   consumptionBySessionId: ReadonlyMap<string, number>,
   currentYear: number,
+  currentMonthIndex = 11,
 ) {
-  if (!movements) return [];
+  if (!movements || year > currentYear) return [];
 
   const reportMovements = movements.filter(countsInReports);
-  let accumulatedBalance = reportMovements
-    .filter((m) => getMovementYear(m) < year)
-    .reduce((sum, m) => sum + getMovementEffect(m.type, Number(m.quantity)), 0);
-
   const yearMovements = reportMovements.filter((m) => getMovementYear(m) === year);
-
   if (yearMovements.length === 0) return [];
 
-  // Group by month
-  const monthlyData: Record<string, {
-    month: string;
-    entrada: number;
-    saida: number;
-    consumo: number;
-    ledgerDelta: number;
-  }> = {};
+  const effectOf = (m: StockMovement) => toCentiliters(getMovementEffect(m.type, Number(m.quantity)));
+  const lastMonthIndex = year === currentYear ? currentMonthIndex : 11;
+  // Efeito (centilitros) de tudo que veio depois do último mês exibido.
+  let laterEffect = reportMovements
+    .filter((m) => getMovementYear(m) > year)
+    .reduce((sum, m) => sum + effectOf(m), 0);
+
+  const monthlyData = Array.from({ length: lastMonthIndex + 1 }, (_, monthIndex) => ({
+    month: MONTH_LABELS[monthIndex],
+    entrada: 0,
+    saida: 0,
+    consumo: 0,
+    ledgerDelta: 0,
+  }));
   const consumedSessions = new Set<string>();
   const getSessionConsumption = createSessionConsumptionResolver(movements, consumptionBySessionId);
 
   yearMovements.forEach((m) => {
-    const calendarDate = getMovementCalendarDate(m);
-    const monthIndex = Number(calendarDate.slice(5, 7)) - 1;
-    const monthKey = String(monthIndex).padStart(2, "0");
-    if (!monthlyData[monthKey]) {
-      monthlyData[monthKey] = {
-        month: format(parseDbDateToLocal(calendarDate), "MMM", { locale: ptBR }),
-        entrada: 0,
-        saida: 0,
-        consumo: 0,
-        ledgerDelta: 0,
-      };
+    const monthData = monthlyData[Number(getMovementCalendarDate(m).slice(5, 7)) - 1];
+    // Datada depois do mês atual (não deveria existir): entra só no saldo.
+    if (!monthData) {
+      laterEffect += effectOf(m);
+      return;
     }
 
-    monthlyData[monthKey].ledgerDelta += getMovementEffect(m.type, Number(m.quantity));
+    monthData.ledgerDelta += effectOf(m);
 
     if (m.type === "Entrada") {
-      monthlyData[monthKey].entrada += Math.abs(Number(m.quantity));
+      monthData.entrada += Math.abs(Number(m.quantity));
     } else if (m.type === "Saída") {
-      monthlyData[monthKey].saida += Math.abs(Number(m.quantity));
+      monthData.saida += Math.abs(Number(m.quantity));
     } else if (m.type === "Ajuste") {
-      if (Number(m.quantity) >= 0) monthlyData[monthKey].saida += Number(m.quantity);
-      else monthlyData[monthKey].entrada += Math.abs(Number(m.quantity));
+      if (Number(m.quantity) >= 0) monthData.saida += Number(m.quantity);
+      else monthData.entrada += Math.abs(Number(m.quantity));
     } else if (m.type === "Consumo") {
       if (!m.session_id) {
-        monthlyData[monthKey].consumo += Math.abs(Number(m.quantity));
+        monthData.consumo += Math.abs(Number(m.quantity));
       } else if (!consumedSessions.has(m.session_id)) {
         consumedSessions.add(m.session_id);
-        monthlyData[monthKey].consumo += getSessionConsumption(m.session_id);
+        monthData.consumo += getSessionConsumption(m.session_id);
       }
     }
   });
 
-  const evolution = Object.keys(monthlyData).sort().map((key) => {
-    const data = monthlyData[key];
-    accumulatedBalance += data.ledgerDelta;
-    return {
-      month: data.month,
-      entrada: Number(data.entrada.toFixed(2)),
-      saida: Number(data.saida.toFixed(2)),
-      consumo: Number(data.consumo.toFixed(2)),
-      saldo: Number(Math.max(0, accumulatedBalance).toFixed(2)),
-    };
-  });
-
-  // The current balance must come from the current stock table. The movement
-  // ledger is historical and can differ when older entries were corrected.
-  if (year === currentYear && evolution.length > 0) {
-    evolution[evolution.length - 1].saldo = Number(currentStock.toFixed(2));
+  // Saldo ao fim de cada mês = estoque atual - efeito de tudo que veio depois.
+  const balances: number[] = [];
+  let balanceAfterMonth = toCentiliters(currentStock) - laterEffect;
+  for (let index = monthlyData.length - 1; index >= 0; index -= 1) {
+    balances[index] = balanceAfterMonth;
+    balanceAfterMonth -= monthlyData[index].ledgerDelta;
   }
 
-  return evolution;
+  return monthlyData.map((data, index) => ({
+    month: data.month,
+    entrada: Number(data.entrada.toFixed(2)),
+    saida: Number(data.saida.toFixed(2)),
+    consumo: Number(data.consumo.toFixed(2)),
+    saldo: Math.max(0, balances[index]) / 100,
+  }));
 }

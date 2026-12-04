@@ -22,12 +22,29 @@ assert.deepEqual(getMovementsByType(movements, 2025, consumption), [
   { type: "Consumo", quantidade: 2, litros: 4 },
   { type: "Ajuste", quantidade: 1, litros: 1 },
 ]);
-const evolution = getStockEvolution(movements, 2025, 99, consumption, 2026);
-assert.deepEqual(evolution.map(({ entrada, consumo, saldo }) => ({ entrada, consumo, saldo })), [
-  { entrada: 0, consumo: 4, saldo: 5 },
-  { entrada: 1, consumo: 0, saldo: 6 },
+// Ano passado: os 12 meses, inclusive os sem movimentação; saldo reconstruído
+// de trás para frente a partir do estoque atual (10 - 2 - 3 + 1 = 6).
+const evolution = getStockEvolution(movements, 2025, 6, consumption, 2026);
+assert.equal(evolution.length, 12);
+assert.deepEqual(evolution.slice(0, 3).map(({ month, entrada, consumo, saldo }) => ({ month, entrada, consumo, saldo })), [
+  { month: "jan", entrada: 0, consumo: 4, saldo: 5 },
+  { month: "fev", entrada: 1, consumo: 0, saldo: 6 },
+  { month: "mar", entrada: 0, consumo: 0, saldo: 6 },
 ]);
-assert.equal(getStockEvolution(movements, 2025, 7.25, consumption, 2025).at(-1).saldo, 7.25);
+assert.equal(evolution.at(-1).month, "dez");
+assert.equal(evolution.at(-1).saldo, 6);
+// Ano corrente: até o mês atual, que termina no estoque atual.
+const currentYearEvolution = getStockEvolution(movements, 2025, 7.25, consumption, 2025, 3);
+assert.deepEqual(currentYearEvolution.map(({ month, saldo }) => ({ month, saldo })), [
+  { month: "jan", saldo: 6.25 },
+  { month: "fev", saldo: 7.25 },
+  { month: "mar", saldo: 7.25 },
+  { month: "abr", saldo: 7.25 },
+]);
+// Histórico antigo incompleto (lote sem "Entrada" no livro): o saldo segue o
+// estoque atual em vez de zerar no meio do ano.
+const partial = getStockEvolution([movement("2025-06-10T12:00:00Z", "Saída", 5)], 2025, 20, new Map(), 2025, 7);
+assert.deepEqual(partial.slice(4, 7).map(({ saldo }) => saldo), [25, 20, 20]);
 assert.deepEqual(getStockEvolution([], 2025, 0, consumption, 2025), []);
 
 // Sessão unida fora do mapa (ex.: ano diferente do filtro de sessões):
@@ -42,8 +59,9 @@ assert.deepEqual(getMovementsByType(unitedMovements, 2025, new Map()), [
   { type: "Consumo", quantidade: 2, litros: 2 },
   { type: "Saldo", quantidade: 1, litros: 0.5 },
 ]);
-const unitedEvolution = getStockEvolution(unitedMovements, 2025, 99, new Map(), 2026);
-assert.deepEqual(unitedEvolution.map(({ entrada, consumo, saldo }) => ({ entrada, consumo, saldo })), [
+const unitedEvolution = getStockEvolution(unitedMovements, 2025, 8, new Map(), 2026);
+assert.deepEqual(unitedEvolution.slice(1, 3).map(({ entrada, consumo, saldo }) => ({ entrada, consumo, saldo })), [
+  { entrada: 0, consumo: 0, saldo: 10 },
   { entrada: 0, consumo: 2, saldo: 8 },
 ]);
 
@@ -60,7 +78,10 @@ assert.deepEqual(getMovementsByType(newYearMovements, 2026, new Map([["ny", 2]])
   { type: "Consumo", quantidade: 1, litros: 2 },
 ]);
 assert.deepEqual(getStockEvolution(newYearMovements, 2026, 8, new Map([["ny", 2]]), 2027)
-  .map(({ month, consumo, saldo }) => ({ month, consumo, saldo })), [{ month: "jan", consumo: 2, saldo: 8 }]);
+  .slice(0, 2).map(({ month, consumo, saldo }) => ({ month, consumo, saldo })), [
+  { month: "jan", consumo: 2, saldo: 8 },
+  { month: "fev", consumo: 0, saldo: 8 },
+]);
 
 // Sessão excluída: consumo original e estorno não entram nos relatórios.
 const deletedMovements = [

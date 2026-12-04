@@ -27,6 +27,7 @@ import {
   getAssistanceReport,
   getAssistantNames,
   getConsumptionBySessionId,
+  getCurrentBrazilianMonthIndex,
   getCurrentBrazilianYear,
   getReportYears,
 } from "@/lib/reports";
@@ -51,6 +52,7 @@ function ReportsSkeleton() {
 
 export default function Relatorios() {
   const [currentYear] = useState(getCurrentBrazilianYear);
+  const [currentMonthIndex] = useState(getCurrentBrazilianMonthIndex);
   const years = useMemo(() => getReportYears(currentYear), [currentYear]);
   const [year, setYear] = useState(currentYear);
   const [averageType, setAverageType] = useState("");
@@ -84,8 +86,8 @@ export default function Relatorios() {
     [movements, year, consumptionBySessionId],
   );
   const stockEvolutionData = useMemo(
-    () => getStockEvolution(movements, year, currentStock, consumptionBySessionId, currentYear),
-    [movements, year, currentStock, consumptionBySessionId, currentYear],
+    () => getStockEvolution(movements, year, currentStock, consumptionBySessionId, currentYear, currentMonthIndex),
+    [movements, year, currentStock, consumptionBySessionId, currentYear, currentMonthIndex],
   );
   const assistantNames = useMemo(() => getAssistantNames(sessions, members), [sessions, members]);
   const assistanceReport = useMemo(
