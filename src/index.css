@@ -177,6 +177,21 @@
   }
 }
 
+/*
+ * Modais (Radix) escondem a barra de rolagem da página. No Safari a largura
+ * usada nos breakpoints desconta a barra, então perto de 1280px o layout
+ * pulava de md para xl ao abrir um modal. O espaço da barra fica sempre
+ * reservado e a margem compensatória do react-remove-scroll é anulada, para a
+ * página não mudar de largura.
+ */
+html {
+  scrollbar-gutter: stable;
+}
+
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+}
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
