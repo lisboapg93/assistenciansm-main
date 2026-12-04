@@ -83,18 +83,17 @@ export function RecentParticipantsCard({
         ))}
         {entries.length === 0 && <p className="text-sm text-muted-foreground">Nenhum registro</p>}
       </div>
-      {entries.length > 0 && (
-        onViewMissing ? (
-          <div className="flex flex-col gap-2 mt-3">
-            <ViewAllButton onClick={onViewAll} className="w-full" />
+      {(entries.length > 0 || onViewMissing) && (
+        <div className="flex flex-col gap-2 mt-3">
+          {entries.length > 0 && <ViewAllButton onClick={onViewAll} className="w-full" />}
+          {/* Sem registros, todos os sócios do núcleo ainda não participaram. */}
+          {onViewMissing && (
             <Button variant="outline" size="sm" className="w-full" onClick={onViewMissing}>
               <UserX className="h-3 w-3 mr-1" />
               Quem não participou
             </Button>
-          </div>
-        ) : (
-          <ViewAllButton onClick={onViewAll} className="w-full mt-3" />
-        )
+          )}
+        </div>
       )}
     </DashboardCard>
   );

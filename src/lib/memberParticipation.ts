@@ -1,4 +1,4 @@
-import { getMemberDisplayName, isMemberName, type MemberDisplayData } from "@/lib/memberDisplay";
+import { findMemberByName, getMemberDisplayName, type MemberDisplayData } from "@/lib/memberDisplay";
 import type { Session } from "@/types/database";
 
 export function getMembersWithoutParticipation<T extends MemberDisplayData & { is_socio_nucleo: boolean }>(
@@ -6,21 +6,28 @@ export function getMembersWithoutParticipation<T extends MemberDisplayData & { i
   sessions: Pick<Session, "explanador" | "leitor">[] | undefined,
 ) {
   const sociosNucleo = members?.filter((member) => member.is_socio_nucleo) || [];
-  const explanadores: string[] = [];
-  const leitores: string[] = [];
+  const explanadores = new Set<T>();
+  const leitores = new Set<T>();
+  const memberCache = new Map<string, T | undefined>();
+  const resolve = (name: string) => {
+    if (!memberCache.has(name)) memberCache.set(name, findMemberByName(members, name));
+    return memberCache.get(name);
+  };
   sessions?.forEach((session) => {
-    if (session.explanador) explanadores.push(session.explanador);
-    if (session.leitor) leitores.push(session.leitor);
+    const explanador = session.explanador ? resolve(session.explanador) : undefined;
+    const leitor = session.leitor ? resolve(session.leitor) : undefined;
+    if (explanador) explanadores.add(explanador);
+    if (leitor) leitores.add(leitor);
   });
 
   const byDisplayName = (a: T, b: T) =>
     getMemberDisplayName(a).localeCompare(getMemberDisplayName(b), "pt-BR");
   return {
     naoExplanaram: sociosNucleo.filter((member) =>
-      !explanadores.some((name) => isMemberName(member, name)),
+      !explanadores.has(member),
     ).sort(byDisplayName),
     naoLeram: sociosNucleo.filter((member) =>
-      !leitores.some((name) => isMemberName(member, name)),
+      !leitores.has(member),
     ).sort(byDisplayName),
   };
 }

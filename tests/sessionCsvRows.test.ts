@@ -111,3 +111,10 @@ test('erro de leitura informa a linha física do arquivo', () => {
   assert.ok(result.error);
   assert.ok(result.parseErrors.some((error) => error.startsWith('linha 4:')), result.parseErrors.join('; '));
 });
+
+// Aspas sem fechamento engolem o resto do arquivo; o erro aponta a linha onde
+// o campo começa, não uma linha anterior.
+test('erro de aspas sem fechamento aponta a linha do campo', () => {
+  const result = parseSessionCsvText('data,tipo,observacao\n\n01/01/2025,Extra,"aberta\n02/01/2025,Extra,x\n');
+  assert.deepEqual(result.parseErrors, ['linha 3: Quoted field unterminated']);
+});

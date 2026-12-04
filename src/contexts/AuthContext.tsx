@@ -26,6 +26,22 @@ const SIGN_OUT_SCOPE = "local" as const;
 // Mesmo formato de chave usado pelo cliente Supabase (`sb-<ref>-auth-token`).
 const AUTH_STORAGE_KEY = `sb-${new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split(".")[0]}-auth-token`;
 
+// Marca persistente de logout: sobrevive a recarregar/fechar a aba antes de a
+// revogação terminar e é vista pelas outras abas (evento "storage").
+const LOGGED_OUT_MARKER_KEY = "nsm-auth-logged-out";
+
+const isLoggedOutMarked = () => localStorage.getItem(LOGGED_OUT_MARKER_KEY) !== null;
+
+/** Access token salvo, lido sem passar pelo lock do cliente. */
+function readPersistedAccessToken(): string | null {
+  try {
+    const stored = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) ?? "null") as { access_token?: unknown } | null;
+    return typeof stored?.access_token === "string" ? stored.access_token : null;
+  } catch {
+    return null;
+  }
+}
+
 function removePersistedAuthSession() {
   localStorage.removeItem(AUTH_STORAGE_KEY);
   localStorage.removeItem(`${AUTH_STORAGE_KEY}-code-verifier`);
@@ -67,12 +83,16 @@ function settleWithin(promise: Promise<unknown>, ms: number): Promise<void> {
   });
 }
 
-/** Encerra a sessão pelo cliente Supabase e devolve o erro, se houver. */
-async function signOutThroughClient(): Promise<unknown> {
+/**
+ * Revoga no servidor a sessão dona do token informado e devolve o erro, se
+ * houver. Não usa supabase.auth.signOut(): ao terminar, ele apaga a sessão que
+ * estiver salva naquele momento, que pode ser a de um login feito enquanto a
+ * revogação demorava. A remoção local fica com quem chama.
+ */
+async function revokeToken(accessToken: string | null): Promise<unknown> {
+  if (!accessToken) return null;
   try {
-    // Passa pelo lock do GoTrueClient: espera uma renovação de token em voo,
-    // revoga no servidor, remove o token salvo e emite SIGNED_OUT.
-    const { error } = await supabase.auth.signOut({ scope: SIGN_OUT_SCOPE });
+    const { error } = await supabase.auth.admin.signOut(accessToken, SIGN_OUT_SCOPE);
     return error ?? null;
   } catch (error) {
     return error;
@@ -84,13 +104,14 @@ async function signOutThroughClient(): Promise<unknown> {
  * token ainda está salvo (`log_application_error` exige `auth.uid()`) e só
  * então remove a sessão local.
  */
-async function revokePersistedSession(ownsStoredSession: () => boolean): Promise<void> {
-  const error = await signOutThroughClient();
-  if (!error) return;
+async function revokePersistedSession(accessToken: string | null, ownsStoredSession: () => boolean): Promise<void> {
+  const error = await revokeToken(accessToken);
   try {
-    await logApplicationError(error, {
-      location: "AuthContext.signOut", operation: "auth", entity: "session",
-    });
+    if (error) {
+      await logApplicationError(error, {
+        location: "AuthContext.signOut", operation: "auth", entity: "session",
+      });
+    }
   } finally {
     // Um login feito enquanto a revogação demorava é dono da sessão salva agora.
     if (ownsStoredSession()) removePersistedAuthSession();
@@ -132,7 +153,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signingOutRef = useRef(false);
   // Após um logout, sessões que chegarem sem login explícito (ex.: renovação de
   // token que terminou depois do logout) são descartadas.
-  const blockedAfterLogoutRef = useRef(false);
+  // Começa bloqueado se a aba anterior saiu sem terminar de remover o token.
+  const blockedAfterLogoutRef = useRef(isLoggedOutMarked());
   const signOutOperationIdRef = useRef(0);
   const pendingRevocationRef = useRef<Promise<void> | null>(null);
   const discardingStaleSessionRef = useRef(false);
@@ -164,6 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isCurrentOperation = () => signOutOperationIdRef.current === operationId;
     signingOutRef.current = true;
     blockedAfterLogoutRef.current = true;
+    const accessToken = readPersistedAccessToken();
+    localStorage.setItem(LOGGED_OUT_MARKER_KEY, String(Date.now()));
     // Antes de tudo: nenhuma renovação nova pode começar durante o logout.
     void supabase.auth.stopAutoRefresh().catch(() => undefined);
     // A tela é bloqueada na hora; o token salvo só sai após a revogação (ou o
@@ -171,7 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearAuthState();
     clearLastActivity();
 
-    const revocation = revokePersistedSession(isCurrentOperation).finally(() => {
+    const revocation = revokePersistedSession(accessToken, isCurrentOperation).finally(() => {
       if (pendingRevocationRef.current === revocation) pendingRevocationRef.current = null;
     });
     pendingRevocationRef.current = revocation;
@@ -197,10 +221,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         discardingStaleSessionRef.current = false;
         return;
       }
-      void signOutThroughClient().then((error) => {
+      // revokeToken nunca rejeita.
+      void revokeToken(readPersistedAccessToken()).then(() => {
         // Reconfere: um login pode ter começado enquanto a revogação corria.
-        if (error && isIncomingSessionBlocked(true)) removePersistedAuthSession();
-      }).finally(() => {
+        if (isIncomingSessionBlocked(true)) removePersistedAuthSession();
         discardingStaleSessionRef.current = false;
       });
     }, 0);
@@ -303,7 +327,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // (`key === null` é um clear()) e passam a recusar sessões sem login novo.
     const handleAuthStorage = (event: StorageEvent) => {
       const tokenRemoved = event.key === AUTH_STORAGE_KEY && event.newValue === null;
-      if (!tokenRemoved && event.key !== null) return;
+      const loggedOutElsewhere = event.key === LOGGED_OUT_MARKER_KEY && event.newValue !== null;
+      if (!tokenRemoved && !loggedOutElsewhere && event.key !== null) return;
       blockedAfterLogoutRef.current = true;
       synchronizeAuthState(null);
     };
@@ -346,6 +371,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (!error && data.session) {
         blockedAfterLogoutRef.current = false;
+        localStorage.removeItem(LOGGED_OUT_MARKER_KEY);
         // O logout parou a renovação automática; o login explícito a retoma.
         void supabase.auth.startAutoRefresh().catch(() => undefined);
         synchronizeAuthState(data.session);

@@ -1,5 +1,5 @@
 import type { Session, Vegetal } from "@/types/database";
-import { getMemberDisplayName, getMemberIdentityKey } from "@/lib/memberDisplay";
+import { getMemberDisplayNameForValue } from "@/lib/memberDisplay";
 import type { MemberDisplayData } from "@/lib/memberDisplay";
 import { sumStockQuantities } from "@/lib/stockQuantity";
 
@@ -55,13 +55,15 @@ export function getTotalStock(vegetais: Pick<Vegetal, "quantity">[] | undefined)
 }
 
 function createDisplayNameResolver(members: MemberDisplayData[] | undefined): DisplayNameResolver {
-  const displayNamesByIdentity = new Map(
-    (members || []).map((member) => {
-      const displayName = getMemberDisplayName(member);
-      return [getMemberIdentityKey(displayName), displayName];
-    }),
-  );
-  return (name) => displayNamesByIdentity.get(getMemberIdentityKey(name)) ?? name;
+  const displayNames = new Map<string, string>();
+  return (name) => {
+    let displayName = displayNames.get(name);
+    if (displayName === undefined) {
+      displayName = getMemberDisplayNameForValue(name, members);
+      displayNames.set(name, displayName);
+    }
+    return displayName;
+  };
 }
 
 function countSessionsByType(sessions: Session[]): Record<string, number> {

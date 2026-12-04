@@ -64,11 +64,38 @@ export function isMemberName(member: MemberDisplayData, name: string) {
   return getMemberIdentityKey(getMemberDisplayName(member)) === getMemberIdentityKey(name);
 }
 
+const TITLE_KEY_PREFIX = /^[mc]\. /;
+
+/**
+ * Membro correspondente a um nome gravado em sessão ou lote. Casa primeiro
+ * pela identificação exibida completa (título incluído). Um nome sem título
+ * ("João Silva") também casa com um único membro de Quadro de Mestre ou Corpo
+ * do Conselho com o mesmo nome base: a sessão guarda o nome do dia em que foi
+ * registrada, e o grau costuma ser completado depois. Se houver mais de um
+ * candidato, nenhum é escolhido. Mesma regra de resolve_member_display_name.
+ */
+export function findMemberByName<T extends MemberDisplayData>(
+  members: T[] | undefined,
+  name: string,
+): T | undefined {
+  if (!members?.length || !name.trim()) return undefined;
+
+  const key = getMemberIdentityKey(name);
+  const exact = members.find((member) => isMemberName(member, name));
+  if (exact || TITLE_KEY_PREFIX.test(key)) return exact;
+
+  const candidates = members.filter((member) =>
+    usesDegreePrefix(member.grau)
+    && getMemberIdentityKey(getMemberDisplayName(member)).replace(TITLE_KEY_PREFIX, "") === key,
+  );
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+
 export function getMemberDisplayNameForValue(
   name: string,
   members: MemberDisplayData[] | undefined,
 ) {
-  const member = members?.find((currentMember) => isMemberName(currentMember, name));
+  const member = findMemberByName(members, name);
   return member ? getMemberDisplayName(member) : name;
 }
 

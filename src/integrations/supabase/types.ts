@@ -468,6 +468,7 @@ export type Database = {
         }
       }
       ensure_person_members: { Args: { p_names: string[] }; Returns: undefined }
+      find_member_display_name: { Args: { p_name: string }; Returns: string }
       get_stock_forecast: { Args: Record<PropertyKey, never>; Returns: Json }
       has_role: {
         Args: {

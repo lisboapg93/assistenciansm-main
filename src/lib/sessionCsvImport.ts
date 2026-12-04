@@ -83,6 +83,10 @@ function readCsvRows(text: string): CsvTextRows {
   const lineNumbers: number[] = [];
   const parseErrors: string[] = [];
   let detectedDelimiter = "";
+  // Início da próxima linha a ler (fim da anterior). Contar a partir do início
+  // da linha, e não do fim, mantém o número certo quando um campo entre aspas
+  // sem fechamento engole o resto do arquivo.
+  let rowStart = 0;
   Papa.parse<string[]>(body, {
     delimiter: forcedDelimiter ?? "", // "" => detecção automática
     skipEmptyLines: "greedy",
@@ -91,9 +95,14 @@ function readCsvRows(text: string): CsvTextRows {
     step: (result) => {
       detectedDelimiter ||= result.meta.delimiter;
       const cells = Array.isArray(result.data) ? result.data.map((cell) => String(cell ?? "")) : [];
-      const rowEnd = body[result.meta.cursor - 1] === "\n" ? result.meta.cursor - 1 : result.meta.cursor;
-      const lastLine = countLineBreaks(body.slice(0, rowEnd));
-      const lineNumber = bodyStartLine + lastLine - countLineBreaks(cells.join("")) + 1;
+      // skipEmptyLines "greedy" pula linhas só com espaços antes da linha lida.
+      for (let nextBreak = body.indexOf("\n", rowStart);
+        nextBreak !== -1 && body.slice(rowStart, nextBreak).trim() === "";
+        nextBreak = body.indexOf("\n", rowStart)) {
+        rowStart = nextBreak + 1;
+      }
+      const lineNumber = bodyStartLine + countLineBreaks(body.slice(0, rowStart)) + 1;
+      rowStart = result.meta.cursor;
 
       for (const error of result.errors ?? []) {
         const rowLabel = typeof error.row === "number" ? `linha ${lineNumber}` : "linha ?";

@@ -323,6 +323,37 @@ function verifySessionMovementLifecycle() {
   console.log('Passou: datas de movimentações de sessão, lote de saldo e exclusão marcada');
 }
 
+function verifyUntitledMemberNames() {
+  for (const file of readdirSync(path.join(root, 'supabase/migrations')).sort()) {
+    if (file <= '20261202110000_mark_deleted_session_movements.sql') continue;
+    sql(`BEGIN;\n${readFileSync(path.join(root, 'supabase/migrations', file), 'utf8')}\nCOMMIT;`);
+  }
+
+  sql(`INSERT INTO public.members(name,grau) VALUES ('Fulano Tal','Quadro de Mestre'),
+    ('Sicrano','Corpo do Conselho'),('Sicrano','Quadro de Sócios');`);
+  // Nome sem título resolve para o único mestre/conselheiro com o mesmo nome base.
+  sql(`SELECT public.ensure_person_members(ARRAY['Fulano  Tal','Sicrano']);`);
+  check(`SELECT count(*) FROM public.members WHERE public.person_name_key(name) = 'fulano tal';`, '1');
+  const id = register(session({ date: '2029-05-02', explanador: 'Fulano Tal' }));
+  check(`SELECT explanador FROM public.session WHERE id=${quote(id)};`, 'M. Fulano Tal');
+  // Membro exato sem título tem prioridade sobre o conselheiro homônimo.
+  check(`SELECT public.find_member_display_name('Sicrano');`, 'Sicrano');
+
+  // Nome histórico não editado não é reescrito ao salvar outro campo.
+  sql(`ALTER TABLE public.session DISABLE TRIGGER normalize_session_person_names_before_write;
+    UPDATE public.session SET leitor='Fulano Tal' WHERE id=${quote(id)};
+    ALTER TABLE public.session ENABLE TRIGGER normalize_session_person_names_before_write;`);
+  sql(metadata(id, { has_photo: true }));
+  check(`SELECT leitor FROM public.session WHERE id=${quote(id)};`, 'Fulano Tal');
+  // Mudar só o tipo da sessão unida renomeia o lote de saldo.
+  const source = lot(10);
+  const united = register(session({ date: '2029-06-03', is_united: true, total_consumed: 6 }), source, 10);
+  const balance = sql(`SELECT vegetal_id FROM public.stock_movement WHERE session_id=${quote(united)} AND type='Saldo';`);
+  sql(metadata(united, { type: 'Quadro de Mestres' }));
+  check(`SELECT name FROM public.vegetal WHERE id=${quote(balance)};`, 'Saldo 2029-06-03 - Quadro de Mestres');
+  console.log('Passou: nome sem título resolve para o membro com grau e não cria duplicado; saldo segue o tipo');
+}
+
 let started = false;
 try {
   execFileSync(path.join(bin, 'initdb'), ['-D', data, '-A', 'trust', '-U', 'postgres', '--no-locale', '--encoding=UTF8'], { stdio: 'pipe' });
@@ -335,6 +366,7 @@ try {
     runUnicodeTests({ sql });
     verifyRecentHardening();
     verifySessionMovementLifecycle();
+    verifyUntitledMemberNames();
   }
 } finally {
   if (started) execFileSync(path.join(bin, 'pg_ctl'), ['-D', data, '-m', 'immediate', 'stop'], { stdio: 'pipe' });
