@@ -152,7 +152,7 @@ export function SessionBasicDataFields({
             aria-invalid={invalidFields.mestreAssistente}
             className={cn(invalidFields.mestreAssistente && INVALID_FIELD_CLASS)}
           />
-          <p className="text-xs text-muted-foreground">Apenas membros do Quadro de Mestres.</p>
+          <p className="text-xs text-muted-foreground">Apenas membros do Quadro de Mestres que são sócios do núcleo.</p>
         </div>
       </div>
 

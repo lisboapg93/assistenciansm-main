@@ -40,7 +40,7 @@ for (const timezone of ["UTC", "America/Fortaleza", "Asia/Tokyo", "America/Los_A
   assert.equal(formatBrazilianDateTime("2027-01-01T01:00:05Z", true), "31/12/2026 às 22:00:05");
 }
 const members = [
-  { name: "João", grau: "Quadro de Mestre" },
+  { name: "João", grau: "Quadro de Mestre", is_socio_nucleo: true },
   { name: "Maria", grau: "Corpo do Conselho" },
   { name: "Pedro", grau: "Quadro de Sócios" },
 ];

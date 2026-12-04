@@ -18,7 +18,7 @@ const original = {
 const members = [
   { name: "Ana", grau: "Corpo Instrutivo" },
   { name: "Maria", grau: "Corpo do Conselho" },
-  { name: "João", grau: "Quadro de Mestre" },
+  { name: "João", grau: "Quadro de Mestre", is_socio_nucleo: true },
 ];
 
 function validate(current, currentMembers = members) {
@@ -38,8 +38,13 @@ test("ativar transmissão exige grau de mestre dos dois dirigentes", () => {
 });
 
 test("metadados históricos continuam editáveis sem os antigos membros cadastrados", () => {
-  assert.equal(validate(original, []), null);
-  assert.equal(validate({ ...original, dirigente: "  Ana  " }, []), null);
+  // Exceto o mestre assistente, revalidado em toda edição (Quadro de Mestre e sócio do núcleo).
+  const onlyMestre = members.filter((member) => member.name === "João");
+  assert.equal(validate(original, onlyMestre), null);
+  assert.equal(validate({ ...original, dirigente: "  Ana  " }, onlyMestre), null);
+  assert.match(validate(original, []), /mestre assistente.*sócio do núcleo/);
+  const notSocio = [{ name: "João", grau: "Quadro de Mestre", is_socio_nucleo: false }];
+  assert.match(validate(original, notSocio), /mestre assistente.*sócio do núcleo/);
 });
 
 test("uma nova atribuição continua sujeita à elegibilidade e à não duplicidade", () => {
@@ -52,7 +57,7 @@ test("troca de contexto preserva funções históricas com grau independente do 
   assert.equal(checks.dirigente, true);
   assert.equal(checks.segundoDirigente, true);
   assert.equal(checks.explanador, false);
-  assert.equal(checks.mestreAssistente, false);
+  assert.equal(checks.mestreAssistente, true);
 });
 
 test("sessão legada com a mesma pessoa em duas funções continua editável", () => {

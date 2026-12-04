@@ -4,8 +4,8 @@ import * as validation from '../src/lib/sessionCsvValidation';
 
 const lot = { id: '11111111-1111-1111-1111-111111111111', name: 'Lote A', quantity: 5 };
 const members = [
-  { name: 'João', grau: 'Quadro de Mestre' },
-  { name: 'Maria', grau: 'Quadro de Mestre' },
+  { name: 'João', grau: 'Quadro de Mestre', is_socio_nucleo: true },
+  { name: 'Maria', grau: 'Quadro de Mestre', is_socio_nucleo: true },
 ];
 const row = {
   data: '15/01/2025', tipo: 'Extra', dirigente: 'M. João', mestre_assistente: 'M. Maria',

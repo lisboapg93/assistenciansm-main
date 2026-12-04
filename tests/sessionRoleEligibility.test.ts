@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getEligibleDirigentes, isEligibleDirigente } from '../src/lib/sessionRoleEligibility';
 
 const members = [
-  { name: 'Mestre', grau: 'Quadro de Mestre' },
+  { name: 'Mestre', grau: 'Quadro de Mestre', is_socio_nucleo: true },
   { name: 'Socio', grau: 'Quadro de Sócios' },
   { name: 'Sem Grau', grau: null },
 ];

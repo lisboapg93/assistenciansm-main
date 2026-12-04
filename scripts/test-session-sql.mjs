@@ -326,6 +326,7 @@ function verifySessionMovementLifecycle() {
 function verifyUntitledMemberNames() {
   for (const file of readdirSync(path.join(root, 'supabase/migrations')).sort()) {
     if (file <= '20261202110000_mark_deleted_session_movements.sql') continue;
+    if (file >= '20261204110000') continue;
     sql(`BEGIN;\n${readFileSync(path.join(root, 'supabase/migrations', file), 'utf8')}\nCOMMIT;`);
   }
 
@@ -354,6 +355,26 @@ function verifyUntitledMemberNames() {
   console.log('Passou: nome sem título resolve para o membro com grau e não cria duplicado; saldo segue o tipo');
 }
 
+function verifySocioNucleoMestreAssistente() {
+  for (const file of readdirSync(path.join(root, 'supabase/migrations')).sort()) {
+    if (file < '20261204110000') continue;
+    sql(`BEGIN;\n${readFileSync(path.join(root, 'supabase/migrations', file), 'utf8')}\nCOMMIT;`);
+  }
+
+  // Auxiliar é do Quadro de Mestre mas ainda não é sócio do núcleo.
+  sql(`UPDATE public.members SET is_socio_nucleo = false WHERE name = 'Auxiliar';`);
+  const old = sql(`SELECT id FROM public.session ORDER BY created_at, id LIMIT 1;`);
+  error(registration(session({ date: '2029-07-01' }), [{ vegetal_id: lot(), amount_available: 100 }]),
+    /mestre assistente deve ser um membro do Quadro de Mestre e sócio do núcleo/);
+  // Toda edição revalida, mesmo sem mudar o mestre assistente.
+  error(metadata(old, { has_photo: true }), /sócio do núcleo/);
+
+  sql(`UPDATE public.members SET is_socio_nucleo = true WHERE name = 'Auxiliar';`);
+  register(session({ date: '2029-07-02' }));
+  sql(metadata(old, { has_photo: true }));
+  console.log('Passou: mestre assistente exige Quadro de Mestre e sócio do núcleo em cadastro e edição');
+}
+
 let started = false;
 try {
   execFileSync(path.join(bin, 'initdb'), ['-D', data, '-A', 'trust', '-U', 'postgres', '--no-locale', '--encoding=UTF8'], { stdio: 'pipe' });
@@ -367,6 +388,7 @@ try {
     verifyRecentHardening();
     verifySessionMovementLifecycle();
     verifyUntitledMemberNames();
+    verifySocioNucleoMestreAssistente();
   }
 } finally {
   if (started) execFileSync(path.join(bin, 'pg_ctl'), ['-D', data, '-m', 'immediate', 'stop'], { stdio: 'pipe' });

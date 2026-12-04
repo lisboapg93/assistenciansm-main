@@ -4,7 +4,14 @@ import type { MemberGrau } from "@/lib/memberDisplay";
 export interface MemberRoleData {
   name: string;
   grau: string | null;
+  /** Ausente conta como não sócio do núcleo. */
+  is_socio_nucleo?: boolean;
 }
+
+export const MESTRE_ASSISTENTE_RULE_MESSAGE =
+  "O mestre assistente deve ser um membro do Quadro de Mestre e sócio do núcleo.";
+
+
 
 const GRAU_QUADRO_DE_MESTRE: MemberGrau = "Quadro de Mestre";
 const GRAU_QUADRO_DE_SOCIOS: MemberGrau = "Quadro de Sócios";
@@ -14,6 +21,10 @@ const GRAUS_DIRIGENTE_ESCALA: readonly string[] = [
   "Corpo Instrutivo",
 ] satisfies MemberGrau[];
 const TIPOS_SESSAO_ESCALA = ["Primeira Escala", "Segunda Escala", "Escala Anual"];
+
+// Mesma regra de validate_session_data (mestre assistente).
+const isEligibleMestreAssistenteMember = (member: MemberRoleData | undefined) =>
+  member?.grau === GRAU_QUADRO_DE_MESTRE && member.is_socio_nucleo === true;
 
 const findMember = (members: MemberRoleData[], name: string) =>
   members.find((member) => isMemberName(member, name));
@@ -50,7 +61,8 @@ export function getSessionRoleEligibilityChecks(
     segundoDirigente: contextChanged || changed(current.segundoDirigente, original.segundoDirigente),
     explanador: changed(current.explanador, original.explanador),
     leitor: changed(current.leitor, original.leitor),
-    mestreAssistente: changed(current.mestreAssistente, original.mestreAssistente),
+    // Regra do mestre assistente vale em toda edição, inclusive de sessão antiga.
+    mestreAssistente: true,
   };
 }
 
@@ -85,7 +97,7 @@ export function getEligibleExplanadores<T extends MemberRoleData>(members: T[]):
 }
 
 export function getEligibleMestresAssistentes<T extends MemberRoleData>(members: T[]): T[] {
-  return members.filter((member) => member.grau === GRAU_QUADRO_DE_MESTRE);
+  return members.filter(isEligibleMestreAssistenteMember);
 }
 
 export function getDirigenteRuleDescription(type: string, onlyQuadroDeMestre = false) {
@@ -123,7 +135,7 @@ export function isEligibleDirigente(
 export function isEligibleMestreAssistente(name: string, members: MemberRoleData[]) {
   if (!name.trim()) return true;
 
-  return findMember(members, name)?.grau === GRAU_QUADRO_DE_MESTRE;
+  return isEligibleMestreAssistenteMember(findMember(members, name));
 }
 
 export function isEligibleExplanador(name: string, members: MemberRoleData[]) {
@@ -161,7 +173,11 @@ export function getSessionRoleValidationError({
     ["leitor", leitor],
   ] as const;
 
-  const shouldCheckDuplicates = !validateEligibility || Object.values(validateEligibility).some(Boolean);
+  // Só as funções da lista entram na duplicidade; o mestre assistente, revalidado
+  // em toda edição, não obriga a revisar duplicidades históricas.
+  const shouldCheckDuplicates = !validateEligibility
+    || Boolean(validateEligibility.dirigente || validateEligibility.segundoDirigente
+      || validateEligibility.explanador || validateEligibility.leitor);
 
   if (shouldCheckDuplicates) {
     for (let index = 0; index < sessionRoles.length; index += 1) {
@@ -195,9 +211,15 @@ export function getSessionRoleValidationError({
     return "O explanador deve ser um membro cadastrado e não pode ser do Quadro de Sócios.";
   }
 
+  // Na edição (checagem explícita) a falta do nome também falha: o banco
+  // revalida o mestre assistente sempre, inclusive em sessões antigas sem ele.
+  // No cadastro, campo vazio é tratado pela validação de obrigatórios.
+  const missingMestreAssistente = !mestreAssistente?.trim();
   if ((validateEligibility?.mestreAssistente ?? true)
-    && mestreAssistente?.trim() && !isEligibleMestreAssistente(mestreAssistente, members)) {
-    return "O mestre assistente deve ser um membro do Quadro de Mestre.";
+    && (missingMestreAssistente
+      ? validateEligibility?.mestreAssistente === true
+      : !isEligibleMestreAssistente(mestreAssistente, members))) {
+    return MESTRE_ASSISTENTE_RULE_MESSAGE;
   }
 
   return null;
