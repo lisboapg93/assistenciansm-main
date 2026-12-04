@@ -12,6 +12,8 @@ import type { Participants } from "@/types/database";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryError } from "@/components/QueryError";
+import { ImpactConfirmDialog } from "@/components/ImpactConfirmDialog";
+import { getSessionEditImpacts, type ChangeImpacts } from "@/lib/changeImpact";
 import { EMPTY_PARTICIPANTS } from "@/lib/sessionData";
 import {
   buildSessionUpdates,
@@ -43,6 +45,7 @@ export default function EditarSessao() {
   const [basicData, setBasicData] = useState<SessionBasicData>(() => createEmptyBasicData());
   const [contentData, setContentData] = useState<SessionContentData>(EMPTY_CONTENT_DATA);
   const [participants, setParticipants] = useState<Participants>(EMPTY_PARTICIPANTS);
+  const [pendingImpacts, setPendingImpacts] = useState<ChangeImpacts | null>(null);
 
   // Só reaplica a sessão quando a sessão editada muda (ou quando os membros
   // chegam pela primeira vez, para resolver os nomes exibidos) — um refetch em
@@ -88,9 +91,23 @@ export default function EditarSessao() {
       return;
     }
 
+    const impacts = getSessionEditImpacts(session, basicData);
+    if (impacts.length > 0) {
+      setPendingImpacts(impacts);
+      return;
+    }
+
+    saveSession();
+  };
+
+  const saveSession = () => {
+    if (!id || !session || updateSession.isPending) return;
     updateSession.mutate(
       { id, updates: buildSessionUpdates(basicData, contentData, participants, session) },
-      { onSuccess: () => navigate("/historico") },
+      {
+        onSuccess: () => navigate("/historico"),
+        onSettled: () => setPendingImpacts(null),
+      },
     );
   };
 
@@ -201,6 +218,12 @@ export default function EditarSessao() {
           </Button>
         </div>
       </div>
+      <ImpactConfirmDialog
+        impacts={pendingImpacts}
+        onCancel={() => setPendingImpacts(null)}
+        onConfirm={saveSession}
+        isPending={updateSession.isPending}
+      />
     </MainLayout>
   );
 }

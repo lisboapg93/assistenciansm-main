@@ -173,7 +173,7 @@ export default function Membros() {
         members={members}
       />
 
-      <DeleteMemberDialog member={deletingMember} onClose={() => setDeletingMember(null)} />
+      <DeleteMemberDialog member={deletingMember} members={members} onClose={() => setDeletingMember(null)} />
     </MainLayout>
   );
 }

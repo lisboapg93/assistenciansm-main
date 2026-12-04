@@ -15,6 +15,8 @@ import { Button, type ButtonProps } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ImpactList } from "@/components/ImpactConfirmDialog";
+import { getStockChangeImpacts } from "@/lib/changeImpact";
 import { useUpdateVegetal } from "@/hooks/useVegetais";
 import {
   buildMovementDetails,
@@ -84,6 +86,7 @@ export function StockChangeForm({ operation, vegetal, onSuccess }: StockChangeFo
   const quantity = parseStockQuantityInput(quantityInput);
   const validationError = validateManualStockChange(operation, quantity, availableQuantity);
   const showValidationError = quantityInput.trim() !== "" && validationError !== null;
+  const impacts = validationError ? [] : getStockChangeImpacts(operation, vegetal.name, availableQuantity, quantity);
 
   const handleConfirm = () => {
     if (updateVegetal.isPending) return;
@@ -168,6 +171,7 @@ export function StockChangeForm({ operation, vegetal, onSuccess }: StockChangeFo
               {config.confirmDescription(availableQuantity, quantity)}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <ImpactList impacts={impacts} />
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleConfirm} disabled={updateVegetal.isPending}>

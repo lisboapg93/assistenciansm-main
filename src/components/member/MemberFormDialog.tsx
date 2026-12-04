@@ -18,7 +18,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ImpactConfirmDialog } from "@/components/ImpactConfirmDialog";
 import { useSaveMember, type Member, type MemberInput } from "@/hooks/useMembers";
+import { useSessions } from "@/hooks/useSessions";
+import { getMemberEditImpacts, type ChangeImpacts } from "@/lib/changeImpact";
 import {
   MEMBER_GRAU_OPTIONS,
   findMemberWithSameIdentity,
@@ -50,6 +53,20 @@ export function MemberFormDialog({ open, onOpenChange, member, members }: Member
       : EMPTY_MEMBER_FORM,
   );
   const isEditing = Boolean(member);
+  // Sessões só são necessárias para calcular o impacto de uma edição.
+  const sessionsQuery = useSessions(undefined, open && isEditing);
+  const isLoadingImpactData = isEditing && sessionsQuery.isLoading;
+  const [pendingImpacts, setPendingImpacts] = useState<ChangeImpacts | null>(null);
+
+  const save = (name: string) => {
+    saveMember.mutate(
+      { id: member?.id, member: { ...form, name } },
+      {
+        onSuccess: () => onOpenChange(false),
+        onSettled: () => setPendingImpacts(null),
+      },
+    );
+  };
 
   const handleSave = () => {
     if (saveMember.isPending) return;
@@ -65,10 +82,15 @@ export function MemberFormDialog({ open, onOpenChange, member, members }: Member
       return;
     }
 
-    saveMember.mutate(
-      { id: member?.id, member: { ...form, name } },
-      { onSuccess: () => onOpenChange(false) },
-    );
+    if (member && !isLoadingImpactData) {
+      const impacts = getMemberEditImpacts(member, { ...form, name }, members ?? [], sessionsQuery.data ?? []);
+      if (impacts.length > 0) {
+        setPendingImpacts(impacts);
+        return;
+      }
+    }
+
+    save(name);
   };
 
   return (
@@ -130,11 +152,17 @@ export function MemberFormDialog({ open, onOpenChange, member, members }: Member
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={handleSave} disabled={saveMember.isPending}>
-            {saveMember.isPending ? "Salvando..." : "Salvar"}
+          <Button onClick={handleSave} disabled={saveMember.isPending || isLoadingImpactData}>
+            {saveMember.isPending ? "Salvando..." : isLoadingImpactData ? "Carregando..." : "Salvar"}
           </Button>
         </DialogFooter>
       </DialogContent>
+      <ImpactConfirmDialog
+        impacts={pendingImpacts}
+        onCancel={() => setPendingImpacts(null)}
+        onConfirm={() => save(form.name.trim())}
+        isPending={saveMember.isPending}
+      />
     </Dialog>
   );
 }
